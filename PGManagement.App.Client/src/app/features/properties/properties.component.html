@@ -1,0 +1,224 @@
+<div class="page-header">
+  <div>
+    <h1>Properties</h1>
+    <p class="page-subtitle">Manage separate PG buildings, floors, and default rent policies</p>
+  </div>
+  <button
+    type="button"
+    class="btn btn-primary"
+    [disabled]="!canAddMoreProperties()"
+    data-testid="property-add-button"
+    (click)="openCreateForm()">
+    + Add Property
+  </button>
+</div>
+
+<app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+@if (!canAddMoreProperties() && properties().length > 0) {
+  <div style="margin-bottom: 1rem;">
+    <app-feature-lock-banner
+      requiredPlan="Premium"
+      title="Multi-Property Limit Reached"
+      description="Your current plan supports up to {{ subscriptionApi.currentSubscription()?.maxProperties }} property. Upgrade to Premium to manage multiple PG buildings and view combined business analytics." />
+  </div>
+}
+
+<section class="stats-grid" style="margin-bottom: 1rem;" aria-label="Property portfolio summary">
+  <app-stat-card label="Total Properties" [value]="totals().totalProps" />
+  <app-stat-card label="Total Rooms" [value]="totals().totalRooms" />
+  <app-stat-card label="Total Beds" [value]="totals().totalBeds" />
+  <app-stat-card label="Occupied Beds" [value]="totals().occupiedBeds" valueTone="primary" />
+</section>
+
+<app-search-filter-bar
+  [query]="searchQuery()"
+  placeholder="Search by PG name, city, address..."
+  searchTestId="property-search-input"
+  (queryChange)="searchQuery.set($event)">
+  <select
+    class="form-select filter-chip-select"
+    aria-label="Filter by property type"
+    [value]="typeFilter()"
+    (change)="typeFilter.set($any($event.target).value)">
+    <option value="">All Property Types</option>
+    <option value="BoysPG">Boys PG</option>
+    <option value="GirlsPG">Girls PG</option>
+    <option value="CoLiving">Co-living</option>
+    <option value="Hostel">Hostel</option>
+    <option value="Other">Other</option>
+  </select>
+</app-search-filter-bar>
+
+<app-modal-dialog
+  [open]="showForm()"
+  [title]="editingId() ? 'Edit Property' : 'Add Property'"
+  subtitle="Each PG building has isolated rooms, beds, tenants, rent records, and expenses."
+  maxWidth="680px"
+  testId="property-form-panel"
+  (closed)="cancelForm()">
+  <app-error-alert [message]="formError()" (dismiss)="formError.set(null)" />
+  <form class="form-grid form-grid-2" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <div class="form-field">
+      <label class="form-label" for="prop-name">PG / Property Name *</label>
+      <input id="prop-name" type="text" class="form-input" formControlName="name" placeholder="e.g. Sri Sai Boys PG" data-testid="property-name-input" />
+      @if (form.controls.name.touched && form.controls.name.invalid) {
+        <span class="field-error">Property name is required (at least 2 characters).</span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="prop-type">Property Type *</label>
+      <select id="prop-type" class="form-select" formControlName="propertyType" data-testid="property-type-select">
+        @for (pt of propertyTypes; track pt.value) {
+          <option [ngValue]="pt.value">{{ pt.label }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="form-field form-span-2">
+      <label class="form-label" for="prop-address">Complete Address *</label>
+      <input id="prop-address" type="text" class="form-input" formControlName="addressLine1" placeholder="Building No, Street, Landmark" data-testid="property-address-input" />
+      @if (form.controls.addressLine1.touched && form.controls.addressLine1.invalid) {
+        <span class="field-error">Complete address is required (at least 4 characters).</span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="prop-city">City *</label>
+      <input id="prop-city" type="text" class="form-input" formControlName="city" placeholder="e.g. Bengaluru" data-testid="property-city-input" />
+      @if (form.controls.city.touched && form.controls.city.invalid) {
+        <span class="field-error">City is required.</span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="prop-state">State *</label>
+      <input id="prop-state" type="text" class="form-input" formControlName="state" placeholder="e.g. Karnataka" data-testid="property-state-input" />
+      @if (form.controls.state.touched && form.controls.state.invalid) {
+        <span class="field-error">State is required.</span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="prop-phone">Contact Number *</label>
+      <input id="prop-phone" type="tel" class="form-input" formControlName="contactNumber" placeholder="10-digit phone or mobile" data-testid="property-phone-input" />
+      @if (form.controls.contactNumber.touched && form.controls.contactNumber.invalid) {
+        <span class="field-error">Enter a valid contact number (10–15 digits).</span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="prop-floors">Total Floors *</label>
+      <input id="prop-floors" type="number" class="form-input" formControlName="totalFloors" min="1" max="100" data-testid="property-floors-input" />
+      @if (form.controls.totalFloors.touched && form.controls.totalFloors.invalid) {
+        <span class="field-error">Total floors must be between 1 and 100.</span>
+      }
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="prop-pin">PIN Code (Optional)</label>
+      <input id="prop-pin" type="text" class="form-input" formControlName="pinCode" placeholder="e.g. 560034" data-testid="property-pincode-input" />
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="prop-due-day">Rent Due Day (1–28)</label>
+      <input id="prop-due-day" type="number" class="form-input" formControlName="defaultRentDueDay" min="1" max="28" data-testid="property-due-day-input" />
+    </div>
+
+    <div class="form-field">
+      <label class="form-label" for="prop-deposit">Default Security Deposit (₹)</label>
+      <input id="prop-deposit" type="number" class="form-input" formControlName="defaultSecurityDeposit" min="0" data-testid="property-deposit-input" />
+    </div>
+
+    @if (editingId()) {
+      <div class="form-field checkbox-field">
+        <label class="checkbox-label">
+          <input type="checkbox" formControlName="isActive" data-testid="property-active-checkbox" />
+          Property is Active
+        </label>
+      </div>
+    }
+
+    <div class="form-field form-span-2">
+      <label class="form-label" for="prop-desc">Property Description (Optional)</label>
+      <textarea id="prop-desc" class="form-textarea" formControlName="description" placeholder="Amenities, food timings, rules, nearby landmarks..." data-testid="property-description-input"></textarea>
+    </div>
+
+    <div class="form-actions form-span-2">
+      <button type="button" class="btn btn-secondary" data-testid="property-cancel-button" (click)="cancelForm()">
+        Cancel
+      </button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="property-save-button">
+        {{ saving() ? 'Saving...' : 'Save Property' }}
+      </button>
+    </div>
+  </form>
+</app-modal-dialog>
+
+@if (loading()) {
+  <app-skeleton-loader variant="cards" [count]="2" />
+} @else if (properties().length === 0) {
+  <app-empty-state
+    title="No properties added yet"
+    description="Create your first PG building to start adding rooms, beds, and tenants."
+    actionLabel="+ Add Property"
+    actionTestId="property-empty-add-button"
+    (action)="openCreateForm()" />
+} @else if (filteredProperties().length === 0) {
+  <app-empty-state
+    title="No matching properties"
+    description="Try clearing your search or changing the property type filter." />
+} @else {
+  <div class="property-grid">
+    @for (prop of filteredProperties(); track prop.id) {
+      <article
+        class="card card-interactive property-card"
+        [class.selected-prop]="propertyContext.selectedPropertyId() === prop.id"
+        [attr.data-testid]="'property-card-' + prop.id">
+        <div class="prop-header">
+          <div>
+            <div class="prop-title-row">
+              <h2>{{ prop.name }}</h2>
+              <span class="badge badge-primary">{{ formatPropertyType(prop.propertyType) }}</span>
+            </div>
+            <p class="prop-location">{{ prop.addressLine1 }}, {{ prop.city }}, {{ prop.state }}{{ prop.pinCode ? ' - ' + prop.pinCode : '' }}</p>
+          </div>
+          <app-status-badge [status]="prop.isActive ? 'Active' : 'Inactive'" />
+        </div>
+
+        @if (prop.description) {
+          <p class="prop-desc">{{ prop.description }}</p>
+        }
+
+        <div class="prop-meta">
+          <div><span>Phone</span><strong>{{ prop.contactNumber }}</strong></div>
+          <div><span>Floors</span><strong>{{ prop.totalFloors }}</strong></div>
+          <div><span>Due Day</span><strong>{{ prop.defaultRentDueDay }}th</strong></div>
+          <div><span>Deposit</span><strong>{{ prop.defaultSecurityDeposit | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></div>
+          <div><span>Rooms</span><strong>{{ prop.totalRooms }}</strong></div>
+          <div><span>Beds</span><strong>{{ prop.occupiedBeds }} / {{ prop.totalBeds }} occupied</strong></div>
+        </div>
+
+        <div class="prop-actions">
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="propertyContext.selectedPropertyId() === prop.id"
+            [class.btn-secondary]="propertyContext.selectedPropertyId() !== prop.id"
+            [attr.data-testid]="'property-switch-button-' + prop.id"
+            (click)="switchToProperty(prop)">
+            {{ propertyContext.selectedPropertyId() === prop.id ? '✓ Active Workspace' : 'Switch Here' }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            [attr.data-testid]="'property-edit-button-' + prop.id"
+            (click)="openEditForm(prop)">
+            Edit Details
+          </button>
+        </div>
+      </article>
+    }
+  </div>
+}

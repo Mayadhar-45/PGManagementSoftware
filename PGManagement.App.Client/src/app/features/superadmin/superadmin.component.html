@@ -1,0 +1,370 @@
+<div class="sa-shell" data-testid="superadmin-shell">
+  <header class="sa-topbar">
+    <div class="sa-brand">
+      <div class="brand-badge">PG</div>
+      <div>
+        <h1 class="sa-title">PG Manager · Super Admin Console</h1>
+        <p class="sa-sub">SaaS owners, properties, subscriptions, trial controls & revenue</p>
+      </div>
+    </div>
+    <div class="sa-top-actions">
+      <span class="badge badge-primary">{{ authService.currentUser()?.email }}</span>
+      <button type="button" class="btn btn-secondary btn-sm" (click)="loadAll()">Refresh</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-testid="superadmin-logout" (click)="authService.logout()">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="sa-container">
+    <app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+    @if (loading()) {
+      <app-skeleton-loader variant="cards" [count]="4" />
+      <div style="margin-top:1rem;"><app-skeleton-loader variant="table" [count]="5" /></div>
+    } @else {
+      @if (overview(); as ov) {
+        <section class="sa-stats-grid" aria-label="Platform overview metrics">
+          <app-stat-card label="PG Owner Accounts" [value]="ov.totalOrganizations" [hint]="ov.totalProperties + ' total PG properties'" testId="sa-total-orgs" />
+          <app-stat-card label="Active Trials" [value]="ov.trialCount" valueTone="warning" testId="sa-trial-count" />
+          <app-stat-card label="Paid Active" [value]="ov.activeCount" valueTone="success" [hint]="ov.paymentPendingCount + ' pending invoice'" testId="sa-active-count" />
+          <app-stat-card label="Expired / Suspended" [value]="ov.expiredCount + ov.cancelledOrSuspendedCount" valueTone="danger" />
+          <app-stat-card label="Subscription Revenue" [value]="(ov.totalSubscriptionRevenueInr | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" valueTone="primary" testId="sa-revenue" />
+        </section>
+      }
+
+      <div class="tab-bar">
+        <button type="button" class="tab-btn" [class.active]="activeTab() === 'subscriptions'" data-testid="sa-tab-subscriptions" (click)="activeTab.set('subscriptions')">
+          Owners & Subscriptions ({{ subscriptions().length }})
+        </button>
+        <button type="button" class="tab-btn" [class.active]="activeTab() === 'properties'" data-testid="sa-tab-properties" (click)="activeTab.set('properties')">
+          PG Properties ({{ properties().length }})
+        </button>
+        <button type="button" class="tab-btn" [class.active]="activeTab() === 'plans'" data-testid="sa-tab-plans" (click)="activeTab.set('plans')">
+          Plans & Trial Config ({{ plans().length }})
+        </button>
+        <button type="button" class="tab-btn" [class.active]="activeTab() === 'transactions'" data-testid="sa-tab-transactions" (click)="activeTab.set('transactions')">
+          Revenue & Invoices ({{ transactions().length }})
+        </button>
+      </div>
+
+      @if (activeTab() === 'subscriptions') {
+        <app-search-filter-bar
+          [query]="searchQuery()"
+          placeholder="Search PG organization, owner email, or plan..."
+          searchTestId="sa-search-input"
+          (queryChange)="searchQuery.set($event)">
+          <select class="form-select filter-chip-select" [value]="subStatusFilter()" (change)="subStatusFilter.set($any($event.target).value)" data-testid="sa-status-filter">
+            <option value="">All Statuses</option>
+            <option value="Trial">Trial</option>
+            <option value="Active">Active</option>
+            <option value="PaymentPending">Payment Pending</option>
+            <option value="Expired">Expired</option>
+            <option value="Cancelled">Cancelled</option>
+            <option value="Suspended">Suspended</option>
+          </select>
+        </app-search-filter-bar>
+
+        <div class="card responsive-table-wrap" style="display:block;overflow-x:auto;">
+          <table class="data-table" data-testid="sa-subscriptions-table">
+            <thead>
+              <tr>
+                <th>PG Organization & Owner</th>
+                <th>Plan & Cycle</th>
+                <th>Status</th>
+                <th>Expiry / Trial End</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (sub of filteredSubscriptions(); track sub.subscriptionId) {
+                <tr>
+                  <td>
+                    <strong>{{ sub.organizationName }}</strong>
+                    <div class="field-hint">
+                      {{ sub.ownerEmail }}
+                      @if (ownerByOrg().get(sub.organizationId); as owner) {
+                        · {{ owner.ownerPhone }} · {{ owner.propertyCount }} PGs
+                      }
+                    </div>
+                  </td>
+                  <td><strong>{{ sub.planName }}</strong><div class="field-hint">{{ sub.billingCycle }}</div></td>
+                  <td><app-status-badge [status]="sub.status" /></td>
+                  <td>
+                    <div>{{ sub.endDateUtc | date: 'mediumDate' }}</div>
+                    @if (sub.adminNotes) {
+                      <div class="field-hint">{{ sub.adminNotes }}</div>
+                    }
+                  </td>
+                  <td>
+                    <div class="row-actions">
+                      <button type="button" class="btn btn-primary btn-sm" [attr.data-testid]="'sa-activate-' + sub.organizationId" (click)="openActivate(sub)">
+                        Activate / Plan
+                      </button>
+                      <button type="button" class="btn btn-secondary btn-sm" [attr.data-testid]="'sa-extend-' + sub.organizationId" (click)="openExtend(sub)">
+                        Extend Trial
+                      </button>
+                      <button type="button" class="btn btn-secondary btn-sm" [attr.data-testid]="'sa-status-' + sub.organizationId" (click)="openStatusModal(sub)">
+                        Status
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5" style="text-align:center;color:var(--text-muted);">No matching subscriptions found.</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (activeTab() === 'properties') {
+        <app-search-filter-bar
+          [query]="searchQuery()"
+          placeholder="Search PG property, city, or organization..."
+          (queryChange)="searchQuery.set($event)" />
+
+        <div class="card responsive-table-wrap" style="display:block;overflow-x:auto;">
+          <table class="data-table" data-testid="sa-properties-table">
+            <thead>
+              <tr>
+                <th>PG Property</th>
+                <th>Owner Organization</th>
+                <th>Type</th>
+                <th>Location</th>
+                <th>Floors & Rooms</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of filteredProperties(); track p.id) {
+                <tr>
+                  <td><strong>{{ p.name }}</strong></td>
+                  <td>{{ p.organizationName }}</td>
+                  <td><span class="badge badge-primary">{{ p.propertyType }}</span></td>
+                  <td>{{ p.city }}, {{ p.state }}</td>
+                  <td>{{ p.totalFloors }} floors · {{ p.roomCount }} rooms</td>
+                  <td><app-status-badge [status]="p.isActive ? 'Active' : 'Inactive'" /></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (activeTab() === 'plans') {
+        <section class="card" style="margin-bottom:1.25rem;display:flex;flex-wrap:wrap;align-items:flex-end;gap:1rem;" data-testid="sa-trial-settings">
+          <div class="form-field" style="min-width:240px;">
+            <label class="form-label" for="sa-trial-days">Global Introductory Free Trial Duration (Days)</label>
+            <input
+              id="sa-trial-days"
+              type="number"
+              min="1"
+              max="365"
+              class="form-input"
+              [ngModel]="defaultTrialDays()"
+              (ngModelChange)="defaultTrialDays.set($event)"
+              data-testid="sa-default-trial-input" />
+          </div>
+          <button type="button" class="btn btn-primary" [disabled]="saving()" data-testid="sa-save-trial-btn" (click)="saveDefaultTrialDays()">
+            Save Default Trial Days
+          </button>
+        </section>
+
+        <div class="plans-grid">
+          @for (plan of plans(); track plan.id) {
+            <article class="card plan-card" [attr.data-testid]="'sa-plan-' + plan.code">
+              <div class="sa-plan-head">
+                <div>
+                  <h3>{{ plan.name }} ({{ plan.code }})</h3>
+                  <p class="field-hint">{{ plan.tagline }}</p>
+                </div>
+                <app-status-badge [status]="plan.isActive ? 'Active' : 'Inactive'" />
+              </div>
+              <div class="sa-plan-nums">
+                <div><span>Monthly</span><strong>{{ plan.monthlyPriceInr | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></div>
+                <div><span>Yearly</span><strong>{{ plan.yearlyPriceInr | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></div>
+                <div><span>Max PGs</span><strong>{{ plan.maxProperties }}</strong></div>
+                <div><span>Trial</span><strong>{{ plan.defaultTrialDays }}d</strong></div>
+              </div>
+              <div class="field-hint">{{ plan.entitlements.length }} total feature entitlements configured</div>
+              <button type="button" class="btn btn-secondary" [attr.data-testid]="'sa-edit-plan-' + plan.code" (click)="openEditPlan(plan)">
+                Configure Price & Features
+              </button>
+            </article>
+          }
+        </div>
+      } @else {
+        @if (transactions().length === 0) {
+          <app-empty-state title="No subscription transactions recorded yet" description="Activated subscription invoices will appear here." />
+        } @else {
+          <div class="card responsive-table-wrap" style="display:block;overflow-x:auto;">
+            <table class="data-table" data-testid="sa-transactions-table">
+              <thead>
+                <tr>
+                  <th>Invoice</th>
+                  <th>Organization</th>
+                  <th>Plan & Cycle</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Payment Ref</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (tx of transactions(); track tx.id) {
+                  <tr>
+                    <td><strong>{{ tx.invoiceNumber }}</strong></td>
+                    <td>{{ tx.organizationName }}</td>
+                    <td>{{ tx.planName }} ({{ tx.billingCycle }})</td>
+                    <td><strong>{{ tx.amountInr | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></td>
+                    <td><app-status-badge [status]="tx.status" /></td>
+                    <td class="field-hint">{{ tx.paymentReference || tx.paymentMethod }}</td>
+                    <td>{{ tx.createdAtUtc | date: 'mediumDate' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    }
+  </main>
+</div>
+
+<!-- Activate / Change Plan Modal -->
+<app-modal-dialog
+  [open]="activatingSub() !== null"
+  [title]="'Activate Subscription: ' + (activatingSub()?.organizationName || '')"
+  subtitle="Manually activate a paid plan and record an invoice (Phase 1 demo billing)."
+  testId="sa-activate-modal"
+  (closed)="activatingSub.set(null)">
+  <form class="form-grid form-grid-2" [formGroup]="activateForm" (ngSubmit)="submitActivate()">
+    <div class="form-field">
+      <label class="form-label">Plan</label>
+      <select class="form-select" formControlName="planCode" data-testid="sa-activate-plan">
+        @for (p of plans(); track p.id) {
+          <option [value]="p.code">{{ p.name }} (₹{{ p.monthlyPriceInr }}/mo)</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label">Billing Cycle</label>
+      <select class="form-select" formControlName="billingCycle">
+        <option [ngValue]="1">Monthly</option>
+        <option [ngValue]="2">Yearly</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label">Duration (Days)</label>
+      <input type="number" class="form-input" formControlName="durationDays" data-testid="sa-activate-days" />
+    </div>
+    <div class="form-field">
+      <label class="form-label">Payment Reference</label>
+      <input type="text" class="form-input" formControlName="paymentReference" placeholder="e.g. UPI-REF-123" />
+    </div>
+    <div class="form-field form-span-2">
+      <label class="form-label">Admin Notes</label>
+      <input type="text" class="form-input" formControlName="notes" />
+    </div>
+    <div class="panel-actions form-span-2">
+      <button type="button" class="btn btn-secondary" (click)="activatingSub.set(null)">Cancel</button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="sa-activate-submit">Activate Plan</button>
+    </div>
+  </form>
+</app-modal-dialog>
+
+<!-- Extend Trial / Expiry Modal -->
+<app-modal-dialog
+  [open]="extendingSub() !== null"
+  [title]="'Extend Subscription / Trial: ' + (extendingSub()?.organizationName || '')"
+  testId="sa-extend-modal"
+  (closed)="extendingSub.set(null)">
+  <form class="form-grid" [formGroup]="extendForm" (ngSubmit)="submitExtend()">
+    <div class="form-field">
+      <label class="form-label">Additional Days (1–365)</label>
+      <input type="number" class="form-input" formControlName="additionalDays" data-testid="sa-extend-days" />
+    </div>
+    <div class="form-field">
+      <label class="form-label">Reason / Notes</label>
+      <input type="text" class="form-input" formControlName="notes" />
+    </div>
+    <div class="panel-actions">
+      <button type="button" class="btn btn-secondary" (click)="extendingSub.set(null)">Cancel</button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="sa-extend-submit">Extend Expiry</button>
+    </div>
+  </form>
+</app-modal-dialog>
+
+<!-- Update Status Modal -->
+<app-modal-dialog
+  [open]="statusTargetSub() !== null"
+  [title]="'Update Status: ' + (statusTargetSub()?.organizationName || '')"
+  testId="sa-status-modal"
+  (closed)="statusTargetSub.set(null)">
+  <form class="form-grid" [formGroup]="statusForm" (ngSubmit)="submitStatusUpdate()">
+    <div class="form-field">
+      <label class="form-label">Subscription Status</label>
+      <select class="form-select" formControlName="status" data-testid="sa-status-select">
+        <option [ngValue]="1">Trial</option>
+        <option [ngValue]="2">Active</option>
+        <option [ngValue]="3">Payment Pending</option>
+        <option [ngValue]="4">Expired</option>
+        <option [ngValue]="5">Cancelled</option>
+        <option [ngValue]="6">Suspended</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label">Admin Notes</label>
+      <input type="text" class="form-input" formControlName="notes" />
+    </div>
+    <div class="panel-actions">
+      <button type="button" class="btn btn-secondary" (click)="statusTargetSub.set(null)">Cancel</button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="sa-status-submit">Save Status</button>
+    </div>
+  </form>
+</app-modal-dialog>
+
+<!-- Configure Plan Price & Feature Entitlements Modal -->
+<app-modal-dialog
+  [open]="editingPlan() !== null"
+  [title]="'Configure Plan: ' + (editingPlan()?.name || '')"
+  maxWidth="700px"
+  testId="sa-edit-plan-modal"
+  (closed)="editingPlan.set(null)">
+  @if (editingPlan(); as draft) {
+    <div class="form-grid form-grid-2">
+      <div class="form-field">
+        <label class="form-label">Plan Name</label>
+        <input type="text" class="form-input" [(ngModel)]="draft.name" />
+      </div>
+      <div class="form-field">
+        <label class="form-label">Max PG Properties</label>
+        <input type="number" class="form-input" [(ngModel)]="draft.maxProperties" />
+      </div>
+      <div class="form-field">
+        <label class="form-label">Monthly Price (₹)</label>
+        <input type="number" class="form-input" [(ngModel)]="draft.monthlyPriceInr" data-testid="sa-plan-monthly-input" />
+      </div>
+      <div class="form-field">
+        <label class="form-label">Yearly Price (₹)</label>
+        <input type="number" class="form-input" [(ngModel)]="draft.yearlyPriceInr" />
+      </div>
+      <div class="form-field form-span-2">
+        <label class="form-label">Tagline</label>
+        <input type="text" class="form-input" [(ngModel)]="draft.tagline" />
+      </div>
+      <div class="form-field form-span-2">
+        <label class="form-label">Feature Entitlements</label>
+        <div class="entitlement-list">
+          @for (ent of draft.entitlements; track ent.featureKey) {
+            <label class="entitlement-item">
+              <input type="checkbox" [(ngModel)]="ent.isEnabled" />
+              <span><strong>{{ ent.displayName }}</strong> <small>({{ ent.featureKey }})</small></span>
+            </label>
+          }
+        </div>
+      </div>
+      <div class="panel-actions form-span-2">
+        <button type="button" class="btn btn-secondary" (click)="editingPlan.set(null)">Cancel</button>
+        <button type="button" class="btn btn-primary" [disabled]="saving()" data-testid="sa-plan-save-btn" (click)="savePlanConfig()">
+          Save Plan Configuration
+        </button>
+      </div>
+    </div>
+  }
+</app-modal-dialog>

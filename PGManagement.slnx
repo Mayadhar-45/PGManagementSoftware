@@ -1,0 +1,10 @@
+<Solution>
+  <Project Path="PGManagement.App.Client/PGManagement.App.Client.esproj">
+    <Build />
+    <Deploy />
+  </Project>
+  <Project Path="PGManagement.App.Server/PGManagement.App.Server.csproj" />
+  <Project Path="PGManagement.Application/PGManagement.Application.csproj" />
+  <Project Path="PGManagement.Domain/PGManagement.Domain.csproj" />
+  <Project Path="PGManagement.Infrastructure/PGManagement.Infrastructure.csproj" />
+</Solution>

@@ -1,0 +1,195 @@
+<div class="page-header">
+  <div>
+    <h1>Expense Management</h1>
+    <p class="page-subtitle">Track electricity, water, maintenance, cleaning, and building expenses</p>
+  </div>
+  @if (properties().length > 0) {
+    <button type="button" class="btn btn-primary" data-testid="expense-add-button" (click)="openCreateForm()">
+      + Add Expense
+    </button>
+  }
+</div>
+
+<section class="stats-grid" style="margin-bottom: 1rem;" aria-label="Expense summary">
+  <app-stat-card label="Total Expenses (Period)" [value]="(summary().total | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" valueTone="danger" testId="expenses-total" />
+  <app-stat-card label="Utilities (Elec & Water)" [value]="(summary().utilities | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" />
+  <app-stat-card label="Maintenance & Cleaning" [value]="(summary().upkeep | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" />
+  <app-stat-card label="Expense Entries" [value]="summary().count" />
+</section>
+
+<section class="card filter-panel">
+  <div class="form-grid form-grid-4">
+    <div class="form-field">
+      <label class="form-label" for="exp-prop-f">Property</label>
+      <select id="exp-prop-f" class="form-select" [ngModel]="selectedPropertyId()" (ngModelChange)="onPropertyChange($event)" data-testid="expenses-property-filter">
+        <option value="">All Properties</option>
+        @for (prop of properties(); track prop.id) {
+          <option [value]="prop.id">{{ prop.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="exp-cat-f">Category</label>
+      <select id="exp-cat-f" class="form-select" [(ngModel)]="selectedCategory" (ngModelChange)="onFilterChange()" data-testid="expenses-category-filter">
+        <option [ngValue]="undefined">All Categories</option>
+        <option [ngValue]="1">Electricity</option>
+        <option [ngValue]="2">Water</option>
+        <option [ngValue]="3">Maintenance</option>
+        <option [ngValue]="4">Cleaning</option>
+        <option [ngValue]="5">Other</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="exp-mo-f">Month</label>
+      <select id="exp-mo-f" class="form-select" [(ngModel)]="selectedMonth" (ngModelChange)="onFilterChange()">
+        @for (m of months; track m.value) {
+          <option [ngValue]="m.value">{{ m.label }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="exp-yr-f">Year</label>
+      <select id="exp-yr-f" class="form-select" [(ngModel)]="selectedYear" (ngModelChange)="onFilterChange()">
+        @for (y of years; track y) {
+          <option [ngValue]="y">{{ y }}</option>
+        }
+      </select>
+    </div>
+  </div>
+</section>
+
+<app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+<app-search-filter-bar
+  [query]="searchQuery()"
+  placeholder="Search expense description, category, or property..."
+  searchTestId="expenses-search-input"
+  (queryChange)="searchQuery.set($event); page.set(1)" />
+
+<app-modal-dialog
+  [open]="showForm()"
+  [title]="editingExpense() ? 'Edit Expense' : 'Record Expense'"
+  subtitle="Log property-specific expenses for accurate Net Operating Income tracking."
+  maxWidth="600px"
+  testId="expense-form-panel"
+  (closed)="showForm.set(false)">
+  <app-error-alert [message]="modalError()" (dismiss)="modalError.set(null)" />
+  <form class="form-grid form-grid-2" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <div class="form-field">
+      <label class="form-label" for="e-prop">PG Property *</label>
+      <select id="e-prop" class="form-select" formControlName="propertyId" data-testid="expense-property-select">
+        @for (prop of properties(); track prop.id) {
+          <option [value]="prop.id">{{ prop.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="e-cat">Category *</label>
+      <select id="e-cat" class="form-select" formControlName="category" data-testid="expense-category-select">
+        <option [ngValue]="1">Electricity</option>
+        <option [ngValue]="2">Water</option>
+        <option [ngValue]="3">Maintenance</option>
+        <option [ngValue]="4">Cleaning</option>
+        <option [ngValue]="5">Other</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="e-amt">Amount (₹) *</label>
+      <input id="e-amt" type="number" class="form-input" formControlName="amount" data-testid="expense-amount-input" />
+      @if (form.controls.amount.touched && form.controls.amount.invalid) {
+        <span class="field-error">Enter an amount of at least ₹1.</span>
+      }
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="e-date">Expense Date *</label>
+      <input id="e-date" type="date" class="form-input" formControlName="expenseDate" data-testid="expense-date-input" />
+    </div>
+    <div class="form-field form-span-2">
+      <label class="form-label" for="e-desc">Description *</label>
+      <input id="e-desc" type="text" class="form-input" formControlName="description" placeholder="e.g. Monthly electricity bill" data-testid="expense-description-input" />
+      @if (form.controls.description.touched && form.controls.description.invalid) {
+        <span class="field-error">Description is required (at least 2 characters).</span>
+      }
+    </div>
+    <div class="panel-actions form-span-2">
+      <button type="button" class="btn btn-secondary" (click)="showForm.set(false)">Cancel</button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="expense-save-button">
+        {{ saving() ? 'Saving...' : 'Save Expense' }}
+      </button>
+    </div>
+  </form>
+</app-modal-dialog>
+
+@if (loading()) {
+  <app-skeleton-loader variant="table" [count]="5" />
+} @else if (expenses().length === 0) {
+  <app-empty-state
+    title="No expenses recorded for this filter"
+    description="Keep track of utility bills, maintenance, and cleaning costs here."
+    [actionLabel]="properties().length > 0 ? '+ Add Expense' : ''"
+    actionTestId="expenses-empty-add"
+    (action)="openCreateForm()" />
+} @else if (filteredExpenses().length === 0) {
+  <app-empty-state title="No matching expenses" description="Try clearing your search filter." />
+} @else {
+  <div class="card responsive-table-wrap">
+    <table class="data-table" data-testid="expenses-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Property</th>
+          <th>Category</th>
+          <th>Description</th>
+          <th>Amount</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (exp of pagedExpenses(); track exp.id) {
+          <tr [attr.data-testid]="'expense-row-' + exp.id">
+            <td>{{ exp.expenseDate }}</td>
+            <td>{{ exp.propertyName }}</td>
+            <td><span class="badge badge-neutral">{{ exp.category }}</span></td>
+            <td>{{ exp.description }}</td>
+            <td><strong>{{ exp.amount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></td>
+            <td>
+              <div class="row-actions">
+                <button type="button" class="btn btn-secondary btn-sm" (click)="openEditForm(exp)">Edit</button>
+                <button type="button" class="btn btn-danger btn-sm" (click)="deletingExpense.set(exp)">Delete</button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <app-pagination [page]="page()" [pageSize]="pageSize" [totalItems]="filteredExpenses().length" (pageChange)="page.set($event)" />
+  </div>
+
+  <div class="mobile-card-list" data-testid="expenses-mobile-list">
+    @for (exp of pagedExpenses(); track exp.id) {
+      <article class="card mobile-card" [attr.data-testid]="'expense-card-' + exp.id">
+        <div class="card-top">
+          <div>
+            <h2>{{ exp.category }} · {{ exp.expenseDate }}</h2>
+            <p class="sub">{{ exp.propertyName }}</p>
+          </div>
+          <strong class="text-danger">{{ exp.amount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+        </div>
+        <div class="sub">{{ exp.description }}</div>
+        <div class="row-actions">
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openEditForm(exp)">Edit</button>
+          <button type="button" class="btn btn-danger btn-sm" (click)="deletingExpense.set(exp)">Delete</button>
+        </div>
+      </article>
+    }
+    <app-pagination [page]="page()" [pageSize]="pageSize" [totalItems]="filteredExpenses().length" (pageChange)="page.set($event)" />
+  </div>
+}
+
+<app-confirm-dialog
+  [open]="deletingExpense() !== null"
+  title="Delete Expense"
+  [message]="'Delete expense: ' + (deletingExpense()?.description ?? '') + '?'"
+  confirmLabel="Delete"
+  (confirm)="executeDelete()"
+  (cancel)="deletingExpense.set(null)" />

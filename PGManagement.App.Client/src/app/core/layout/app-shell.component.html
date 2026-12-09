@@ -1,0 +1,402 @@
+<div class="shell-layout" [class.sidebar-collapsed]="sidebarCollapsed()" (click)="notificationsOpen() || profileMenuOpen() ? closeOverlays() : null">
+  <!-- Desktop / Tablet Left Sidebar -->
+  <aside class="desktop-sidebar" aria-label="Main navigation">
+    <div class="sidebar-top">
+      <div class="brand-block">
+        <div class="brand-badge">{{ authService.organizationInitials() }}</div>
+        @if (!sidebarCollapsed()) {
+          <div class="brand-text">
+            <span class="brand-name" data-testid="shell-org-name">{{ authService.organizationName() }}</span>
+            <span class="org-name">Welcome, {{ authService.currentUser()?.fullName }}</span>
+          </div>
+        }
+      </div>
+      <button
+        type="button"
+        class="collapse-btn"
+        [attr.aria-label]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+        [attr.title]="sidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+        data-testid="sidebar-collapse-btn"
+        (click)="toggleSidebar(); $event.stopPropagation()">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+          @if (sidebarCollapsed()) {
+            <path d="M8 5l5 5-5 5" stroke-linecap="round" stroke-linejoin="round" />
+          } @else {
+            <path d="M12 5l-5 5 5 5" stroke-linecap="round" stroke-linejoin="round" />
+          }
+        </svg>
+      </button>
+    </div>
+
+    <nav class="sidebar-nav">
+      @if (!sidebarCollapsed()) {
+        <div class="nav-section-label">Operations</div>
+      }
+      @for (item of operationsNav; track item.route) {
+        <a
+          class="sidebar-link"
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          [attr.title]="sidebarCollapsed() ? item.label : null"
+          [attr.data-testid]="item.testId">
+          <span class="nav-icon" aria-hidden="true">
+            @switch (item.icon) {
+              @case ('dashboard') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="4" rx="1.5"/><rect x="11" y="9" width="6" height="8" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/></svg>
+              }
+              @case ('properties') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 17h14M5 17V5l5-2v14M10 8h5v9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              }
+              @case ('rooms') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 10V6a1 1 0 011-1h12a1 1 0 011 1v4M2 14h16v-2a2 2 0 00-2-2H4a2 2 0 00-2 2v2zm2 0v2m12-2v2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              }
+              @case ('tenants') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="8" cy="7" r="3"/><path d="M3 16a5 5 0 0110 0M14 9a2.5 2.5 0 100-5M17 16a4 4 0 00-3-3.8" stroke-linecap="round"/></svg>
+              }
+              @case ('rent') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M3 9h14M13 12h2" stroke-linecap="round"/></svg>
+              }
+              @case ('expenses') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M5 3h10v14l-2.5-1.5L10 17l-2.5-1.5L5 17V3z" stroke-linejoin="round"/><path d="M8 7h4M8 10h4" stroke-linecap="round"/></svg>
+              }
+              @case ('reports') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 16V9m4 7V5m4 11v-5m4 5V3" stroke-linecap="round"/></svg>
+              }
+            }
+          </span>
+          @if (!sidebarCollapsed()) {
+            <span class="nav-label">{{ item.label }}</span>
+          }
+        </a>
+      }
+
+      @if (!sidebarCollapsed()) {
+        <div class="nav-section-label nav-section-gap">Account & Billing</div>
+      }
+      @for (item of accountNav; track item.route) {
+        <a
+          class="sidebar-link"
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          [attr.title]="sidebarCollapsed() ? item.label : null"
+          [attr.data-testid]="item.testId">
+          <span class="nav-icon" aria-hidden="true">
+            @switch (item.icon) {
+              @case ('subscription') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M10 3l2.2 4.4 4.8.7-3.5 3.4.8 4.8-4.3-2.3-4.3 2.3.8-4.8L3 8.1l4.8-.7L10 3z" stroke-linejoin="round"/></svg>
+              }
+              @case ('settings') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="10" cy="10" r="2.5"/><path d="M10 3v2m0 10v2M3 10h2m10 0h2M5.1 5.1l1.4 1.4m7 7l1.4 1.4m0-9.8l-1.4 1.4m-7 7l-1.4 1.4" stroke-linecap="round"/></svg>
+              }
+            }
+          </span>
+          @if (!sidebarCollapsed()) {
+            <span class="nav-label">{{ item.label }}</span>
+          }
+        </a>
+      }
+    </nav>
+
+    @if (!sidebarCollapsed()) {
+      @if (subscriptionApi.currentSubscription(); as sub) {
+        <a routerLink="/subscription" class="trial-card" data-testid="sidebar-plan-card">
+          <div class="trial-card-top">
+            <span class="trial-plan">{{ sub.planName }}</span>
+            <span class="badge" [class.badge-warning]="sub.isTrialActive" [class.badge-success]="sub.status === 'Active'" [class.badge-danger]="!sub.isWritable">
+              {{ sub.isTrialActive ? sub.remainingTrialDays + 'd trial' : sub.status }}
+            </span>
+          </div>
+          <div class="trial-card-sub">
+            {{ sub.isTrialActive ? 'Free trial active · Upgrade anytime' : 'Manage plan & invoices' }}
+          </div>
+        </a>
+      }
+    }
+  </aside>
+
+  <!-- Desktop / Tablet & Mobile Main Column -->
+  <div class="main-wrap">
+    <!-- Desktop / Tablet Top Bar -->
+    <header class="desktop-topbar">
+      <div class="topbar-left">
+        <h2 class="topbar-title" data-testid="topbar-page-title">{{ pageTitle() }}</h2>
+        <div class="property-pill">
+          <span class="property-pill-label">PG:</span>
+          <select
+            class="property-select-clean"
+            aria-label="Active Property"
+            data-testid="global-property-selector"
+            [ngModel]="propertyContext.selectedPropertyId()"
+            (ngModelChange)="onPropertySwitch($event)">
+            <option value="">All Properties ({{ propertyContext.properties().length }})</option>
+            @for (prop of propertyContext.properties(); track prop.id) {
+              <option [value]="prop.id">{{ prop.name }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="topbar-search">
+          <svg class="search-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+            <circle cx="9" cy="9" r="6" />
+            <path d="m14 14 4 4" stroke-linecap="round" />
+          </svg>
+          <input
+            type="search"
+            class="topbar-search-input"
+            placeholder="Jump to page..."
+            aria-label="Quick navigation search"
+            data-testid="header-search"
+            [ngModel]="quickSearch()"
+            (ngModelChange)="quickSearch.set($event)"
+            (keydown.enter)="onSearchEnter()" />
+          @if (searchResults().length > 0) {
+            <div class="dropdown-panel search-dropdown" (click)="$event.stopPropagation()">
+              @for (item of searchResults(); track item.route) {
+                <button type="button" class="dropdown-item" (click)="jumpToSearchItem(item.route)">
+                  {{ item.label }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        @if (subscriptionApi.currentSubscription(); as sub) {
+          <a routerLink="/subscription" class="plan-pill" data-testid="topbar-plan-pill">
+            <span>{{ sub.planName }}</span>
+            @if (sub.isTrialActive) {
+              <span class="plan-pill-meta">{{ sub.remainingTrialDays }}d left</span>
+            }
+          </a>
+        }
+
+        <div class="relative-wrap" (click)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="icon-btn notif-btn"
+            aria-label="Notifications"
+            data-testid="notifications-bell"
+            (click)="toggleNotifications()">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" width="18" height="18" aria-hidden="true">
+              <path d="M10 3a4 4 0 00-4 4v2.6c0 .7-.2 1.4-.6 2L4 13.5h12l-1.4-1.9a3.5 3.5 0 01-.6-2V7a4 4 0 00-4-4z" stroke-linejoin="round"/>
+              <path d="M8.5 15.5a1.5 1.5 0 003 0" stroke-linecap="round"/>
+            </svg>
+            @if (subscriptionApi.unreadNotificationCount() > 0) {
+              <span class="notif-dot">{{ subscriptionApi.unreadNotificationCount() }}</span>
+            }
+          </button>
+
+          @if (notificationsOpen()) {
+            <div class="dropdown-panel notif-dropdown" data-testid="notifications-dropdown">
+              <div class="dropdown-head">
+                <strong>Notifications</strong>
+                <span class="field-hint">{{ subscriptionApi.unreadNotificationCount() }} unread</span>
+              </div>
+              <div class="notif-list">
+                @for (n of subscriptionApi.notifications(); track n.id) {
+                  <div class="notif-item" [class.unread]="!n.isRead" (click)="!n.isRead && markNotificationRead(n.id)">
+                    <div class="notif-title">{{ n.title }}</div>
+                    <div class="notif-msg">{{ n.message }}</div>
+                    <div class="notif-time">{{ n.createdAtUtc | date: 'short' }}</div>
+                  </div>
+                } @empty {
+                  <div class="notif-empty">All caught up! No notifications yet.</div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="relative-wrap" (click)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="profile-trigger"
+            data-testid="user-menu-toggle"
+            (click)="toggleProfileMenu()">
+            <span class="avatar-circle">{{ userInitials() }}</span>
+            <span class="profile-meta">
+              <span class="profile-name">{{ authService.currentUser()?.fullName }}</span>
+            </span>
+          </button>
+
+          @if (profileMenuOpen()) {
+            <div class="dropdown-panel profile-dropdown" data-testid="user-menu-dropdown">
+              <div class="profile-header">
+                <div class="user-name">{{ authService.currentUser()?.fullName }}</div>
+                <div class="user-email">{{ authService.currentUser()?.email }}</div>
+              </div>
+              <a routerLink="/subscription" class="dropdown-item" (click)="closeOverlays()">Subscription & Billing</a>
+              <a routerLink="/settings" class="dropdown-item" (click)="closeOverlays()">Account Settings</a>
+              <button
+                type="button"
+                class="dropdown-item dropdown-danger"
+                data-testid="nav-logout"
+                (click)="logout()">
+                Sign Out
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+    </header>
+
+    <!-- Mobile Sticky Header -->
+    <header class="mobile-header">
+      <div class="mobile-brand">
+        <div class="brand-badge brand-badge-sm">{{ authService.organizationInitials() }}</div>
+        <select
+          class="form-select mobile-switcher"
+          aria-label="Switch property"
+          data-testid="mobile-property-selector"
+          [ngModel]="propertyContext.selectedPropertyId()"
+          (ngModelChange)="onPropertySwitch($event)">
+          <option value="">All Properties</option>
+          @for (prop of propertyContext.properties(); track prop.id) {
+            <option [value]="prop.id">{{ prop.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="mobile-actions">
+        <div class="relative-wrap" (click)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="icon-btn notif-btn"
+            aria-label="Notifications"
+            (click)="toggleNotifications()">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" width="18" height="18" aria-hidden="true">
+              <path d="M10 3a4 4 0 00-4 4v2.6c0 .7-.2 1.4-.6 2L4 13.5h12l-1.4-1.9a3.5 3.5 0 01-.6-2V7a4 4 0 00-4-4z" stroke-linejoin="round"/>
+              <path d="M8.5 15.5a1.5 1.5 0 003 0" stroke-linecap="round"/>
+            </svg>
+            @if (subscriptionApi.unreadNotificationCount() > 0) {
+              <span class="notif-dot">{{ subscriptionApi.unreadNotificationCount() }}</span>
+            }
+          </button>
+
+          @if (notificationsOpen()) {
+            <div class="dropdown-panel notif-dropdown">
+              <div class="dropdown-head">
+                <strong>Notifications</strong>
+                <span class="field-hint">{{ subscriptionApi.unreadNotificationCount() }} unread</span>
+              </div>
+              <div class="notif-list">
+                @for (n of subscriptionApi.notifications(); track n.id) {
+                  <div class="notif-item" [class.unread]="!n.isRead" (click)="!n.isRead && markNotificationRead(n.id)">
+                    <div class="notif-title">{{ n.title }}</div>
+                    <div class="notif-msg">{{ n.message }}</div>
+                    <div class="notif-time">{{ n.createdAtUtc | date: 'short' }}</div>
+                  </div>
+                } @empty {
+                  <div class="notif-empty">All caught up!</div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+        <button
+          type="button"
+          class="menu-toggle-btn"
+          aria-label="Open navigation menu"
+          data-testid="mobile-menu-toggle"
+          (click)="toggleDrawer(); $event.stopPropagation()">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18" aria-hidden="true">
+            <path d="M3 6h14M3 10h14M3 14h14" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile Navigation Drawer -->
+    @if (mobileDrawerOpen()) {
+      <div class="drawer-backdrop" (click)="closeDrawer()">
+        <nav
+          class="mobile-drawer"
+          aria-label="Mobile menu"
+          data-testid="mobile-nav-drawer"
+          (click)="$event.stopPropagation()">
+          <div class="drawer-header">
+            <div>
+              <div class="user-name">{{ authService.currentUser()?.fullName }}</div>
+              <div class="user-email">{{ authService.organizationName() }}</div>
+            </div>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label="Close menu"
+              data-testid="mobile-menu-close"
+              (click)="closeDrawer()">
+              ×
+            </button>
+          </div>
+          <div class="drawer-links">
+            @for (item of navItems; track item.route) {
+              <a
+                class="drawer-link"
+                [routerLink]="item.route"
+                routerLinkActive="active"
+                [attr.data-testid]="'drawer-' + item.testId"
+                (click)="closeDrawer()">
+                {{ item.label }}
+              </a>
+            }
+          </div>
+          <div class="drawer-footer">
+            <button
+              type="button"
+              class="btn btn-secondary btn-full"
+              data-testid="mobile-nav-logout"
+              (click)="logout()">
+              Sign Out
+            </button>
+          </div>
+        </nav>
+      </div>
+    }
+
+    <!-- Main Page Content -->
+    <main class="main-content">
+      <div class="content-container">
+        <router-outlet />
+      </div>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" aria-label="Primary mobile navigation">
+      @for (item of primaryMobileItems; track item.route) {
+        <a
+          class="bottom-nav-link"
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          [attr.data-testid]="'mobile-' + item.testId">
+          <span class="bottom-nav-icon" aria-hidden="true">
+            @switch (item.icon) {
+              @case ('dashboard') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="4" rx="1.5"/><rect x="11" y="9" width="6" height="8" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/></svg>
+              }
+              @case ('rooms') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M3 10V6a1 1 0 011-1h12a1 1 0 011 1v4M2 14h16v-2a2 2 0 00-2-2H4a2 2 0 00-2 2v2zm2 0v2m12-2v2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              }
+              @case ('tenants') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="8" cy="7" r="3"/><path d="M3 16a5 5 0 0110 0M14 9a2.5 2.5 0 100-5M17 16a4 4 0 00-3-3.8" stroke-linecap="round"/></svg>
+              }
+              @case ('rent') {
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M3 9h14M13 12h2" stroke-linecap="round"/></svg>
+              }
+            }
+          </span>
+          <span>{{ item.shortLabel }}</span>
+        </a>
+      }
+      <button
+        type="button"
+        class="bottom-nav-link bottom-nav-btn"
+        data-testid="mobile-nav-more"
+        (click)="toggleDrawer(); $event.stopPropagation()">
+        <span class="bottom-nav-icon" aria-hidden="true">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="5" cy="10" r="1.25"/><circle cx="10" cy="10" r="1.25"/><circle cx="15" cy="10" r="1.25"/></svg>
+        </span>
+        <span>More</span>
+      </button>
+    </nav>
+  </div>
+</div>

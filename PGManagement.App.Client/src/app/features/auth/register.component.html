@@ -1,0 +1,174 @@
+<div class="auth-canvas">
+  <div class="auth-center-wrap wide">
+    <div class="auth-top-brand">
+      <div class="auth-logo">{{ previewInitials() }}</div>
+      <span class="auth-brand-name">{{ previewOrgName() }}</span>
+    </div>
+
+    <section class="card auth-card">
+      <div class="auth-head">
+        <h1 class="auth-title">{{ previewHeading() }}</h1>
+        <p class="auth-subtitle">{{ previewSubtitle() }}</p>
+      </div>
+
+      <app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+      <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="form-grid form-grid-2">
+          <div class="form-field">
+            <label class="form-label" for="register-full-name">Full Name</label>
+            <input
+              id="register-full-name"
+              type="text"
+              class="form-input"
+              formControlName="fullName"
+              autocomplete="name"
+              placeholder="e.g. Rajesh Kumar"
+              data-testid="register-full-name" />
+            @if (form.controls.fullName.touched && form.controls.fullName.invalid) {
+              <span class="field-error">Enter your full name (min 2 chars).</span>
+            }
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="register-org-name">PG / Business Name</label>
+            <input
+              id="register-org-name"
+              type="text"
+              class="form-input"
+              formControlName="organizationName"
+              placeholder="e.g. Sri Sai Residency PG"
+              data-testid="register-org-name" />
+            @if (form.controls.organizationName.touched && form.controls.organizationName.invalid) {
+              <span class="field-error">Enter your PG or business name.</span>
+            }
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          <div class="form-field">
+            <label class="form-label" for="register-email">Email Address</label>
+            <input
+              id="register-email"
+              type="email"
+              class="form-input"
+              formControlName="email"
+              autocomplete="email"
+              placeholder="owner@yourpg.com"
+              data-testid="register-email" />
+            @if (form.controls.email.touched && form.controls.email.invalid) {
+              <span class="field-error">Enter a valid email address.</span>
+            }
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="register-phone">Mobile Number (10 digits)</label>
+            <input
+              id="register-phone"
+              type="tel"
+              class="form-input"
+              formControlName="phoneNumber"
+              autocomplete="tel"
+              placeholder="9876543210"
+              data-testid="register-phone" />
+            @if (form.controls.phoneNumber.touched && form.controls.phoneNumber.invalid) {
+              <span class="field-error">Enter a valid 10-digit Indian mobile number.</span>
+            }
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          <div class="form-field">
+            <label class="form-label" for="register-password">Password</label>
+            <div class="password-wrap">
+              <input
+                id="register-password"
+                [type]="showPassword() ? 'text' : 'password'"
+                class="form-input password-input"
+                formControlName="password"
+                autocomplete="new-password"
+                placeholder="At least 8 characters"
+                data-testid="register-password" />
+              <app-password-toggle
+                [visible]="showPassword()"
+                testId="register-password-toggle"
+                (toggled)="showPassword.set(!showPassword())" />
+            </div>
+            @if (form.controls.password.touched && form.controls.password.invalid) {
+              <span class="field-error">Password must be at least 8 characters.</span>
+            }
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="register-confirm-password">Confirm Password</label>
+            <div class="password-wrap">
+              <input
+                id="register-confirm-password"
+                [type]="showConfirm() ? 'text' : 'password'"
+                class="form-input password-input"
+                formControlName="confirmPassword"
+                autocomplete="new-password"
+                placeholder="Re-enter password"
+                data-testid="register-confirm-password" />
+              <app-password-toggle
+                [visible]="showConfirm()"
+                testId="register-confirm-password-toggle"
+                (toggled)="showConfirm.set(!showConfirm())" />
+            </div>
+            @if (form.controls.confirmPassword.touched && (form.controls.confirmPassword.invalid || form.hasError('passwordMismatch'))) {
+              <span class="field-error">Passwords must match.</span>
+            }
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label">Select Plan for Your 30-Day Free Trial</label>
+          @if (loadingPlans()) {
+            <div class="field-hint">Loading plans...</div>
+          } @else if (plans().length > 0) {
+            <div class="plan-picker-grid" role="radiogroup" aria-label="Trial plan selection">
+              @for (plan of plans(); track plan.id) {
+                <button
+                  type="button"
+                  class="plan-tile"
+                  [class.selected]="form.controls.planCode.value === plan.code"
+                  [attr.data-testid]="'register-plan-' + plan.code"
+                  (click)="selectPlan(plan.code)">
+                  <div class="plan-tile-name">
+                    <span>{{ plan.name }}</span>
+                    @if (plan.code === 'Standard') {
+                      <span class="badge badge-primary">Popular</span>
+                    }
+                  </div>
+                  <div class="plan-tile-price">{{ plan.monthlyPriceInr | currency: 'INR' : 'symbol' : '1.0-0' }}/mo</div>
+                  <div class="plan-tile-meta">{{ plan.defaultTrialDays }}-day trial · Up to {{ plan.maxProperties }} PG</div>
+                </button>
+              }
+            </div>
+          }
+          <div class="trial-callout" data-testid="register-trial-banner">
+            ✓ 30-day free trial included · Full access · Zero automatic charges
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="btn btn-primary btn-full auth-submit-btn"
+          [disabled]="loading()"
+          data-testid="register-submit">
+          {{ loading() ? 'Activating 30-day trial...' : 'Start Free 30-Day Trial' }}
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        Already have an account?
+        <a routerLink="/login" data-testid="register-login-link">Sign in</a>
+      </div>
+    </section>
+
+    <div class="auth-trust-strip">
+      <span>✓ 1 Introductory Trial per Verified Owner</span>
+      <span>✓ Switch Properties Seamlessly</span>
+    </div>
+  </div>
+</div>

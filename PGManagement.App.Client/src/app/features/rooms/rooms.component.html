@@ -1,0 +1,256 @@
+<div class="page-header">
+  <div>
+    <h1>Rooms & Beds</h1>
+    <p class="page-subtitle">Track room availability, vacant/occupied beds, and monthly bed rent</p>
+  </div>
+  <div class="header-actions">
+    <select
+      class="form-select filter-select"
+      aria-label="Filter rooms by property"
+      data-testid="rooms-property-filter"
+      [ngModel]="selectedPropertyId()"
+      (ngModelChange)="onPropertyFilterChange($event)">
+      <option value="">All Properties</option>
+      @for (prop of properties(); track prop.id) {
+        <option [value]="prop.id">{{ prop.name }}</option>
+      }
+    </select>
+    @if (properties().length > 0) {
+      <button
+        type="button"
+        class="btn btn-primary"
+        data-testid="room-add-button"
+        (click)="openCreateForm()">
+        + Add Room
+      </button>
+    }
+  </div>
+</div>
+
+<app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+<section class="stats-grid" style="margin-bottom: 1rem;" aria-label="Room capacity summary">
+  <app-stat-card label="Total Rooms" [value]="stats().totalRooms" />
+  <app-stat-card label="Total Beds" [value]="stats().totalBeds" />
+  <app-stat-card label="Occupied Beds" [value]="stats().occupiedBeds" valueTone="primary" />
+  <app-stat-card label="Vacant Beds" [value]="stats().vacantBeds" valueTone="success" />
+</section>
+
+<app-search-filter-bar
+  [query]="searchQuery()"
+  placeholder="Search room number, floor, or tenant..."
+  searchTestId="rooms-search-input"
+  (queryChange)="onSearchChange($event)">
+  <select
+    class="form-select filter-chip-select"
+    aria-label="Filter by availability"
+    [value]="statusFilter()"
+    (change)="onStatusFilterChange($any($event.target).value)">
+    <option value="">All Statuses</option>
+    <option value="Available">Available</option>
+    <option value="Full">Full</option>
+    <option value="Maintenance">Maintenance</option>
+  </select>
+</app-search-filter-bar>
+
+<app-modal-dialog
+  [open]="showForm()"
+  [title]="editingRoom() ? 'Edit Room ' + editingRoom()!.roomNumber : 'Add New Room'"
+  subtitle="Configure room number, floor, bed capacity, and monthly bed tariff."
+  testId="room-form-panel"
+  (closed)="cancelForm()">
+  <app-error-alert [message]="formError()" (dismiss)="formError.set(null)" />
+  <form class="form-grid form-grid-2" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    @if (!editingRoom()) {
+      <div class="form-field form-span-2">
+        <label class="form-label" for="room-property">PG Property</label>
+        <select id="room-property" class="form-select" formControlName="propertyId" data-testid="room-property-select">
+          @for (prop of properties(); track prop.id) {
+            <option [value]="prop.id">{{ prop.name }}</option>
+          }
+        </select>
+      </div>
+    }
+    <div class="form-field">
+      <label class="form-label" for="room-number">Room Number *</label>
+      <input id="room-number" type="text" class="form-input" formControlName="roomNumber" placeholder="e.g. 101" data-testid="room-number-input" />
+      @if (form.controls.roomNumber.touched && form.controls.roomNumber.invalid) {
+        <span class="field-error">Room number is required.</span>
+      }
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="room-floor">Floor *</label>
+      <input id="room-floor" type="text" class="form-input" formControlName="floor" placeholder="e.g. 1st" data-testid="room-floor-input" />
+      @if (form.controls.floor.touched && form.controls.floor.invalid) {
+        <span class="field-error">Floor is required.</span>
+      }
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="room-beds">Total Beds (1–20) *</label>
+      <input id="room-beds" type="number" class="form-input" formControlName="totalBeds" min="1" max="20" data-testid="room-beds-input" />
+      @if (form.controls.totalBeds.touched && form.controls.totalBeds.invalid) {
+        <span class="field-error">Total beds must be between 1 and 20.</span>
+      }
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="room-rent">Monthly Rent Per Bed (₹) *</label>
+      <input id="room-rent" type="number" class="form-input" formControlName="monthlyRentPerBed" min="100" data-testid="room-rent-input" />
+      @if (form.controls.monthlyRentPerBed.touched && form.controls.monthlyRentPerBed.invalid) {
+        <span class="field-error">Enter monthly rent of at least ₹100.</span>
+      }
+    </div>
+    @if (editingRoom()) {
+      <div class="form-field form-span-2">
+        <label class="form-label" for="room-status">Room Status</label>
+        <select id="room-status" class="form-select" formControlName="status" data-testid="room-status-select">
+          <option [ngValue]="1">Available</option>
+          <option [ngValue]="2">Full</option>
+          <option [ngValue]="3">Maintenance</option>
+        </select>
+      </div>
+    }
+    <div class="form-actions form-span-2">
+      <button type="button" class="btn btn-secondary" data-testid="room-cancel-button" (click)="cancelForm()">
+        Cancel
+      </button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="room-save-button">
+        {{ saving() ? 'Saving...' : 'Save Room' }}
+      </button>
+    </div>
+  </form>
+</app-modal-dialog>
+
+@if (loading()) {
+  <app-skeleton-loader variant="table" [count]="5" />
+} @else if (properties().length === 0) {
+  <app-empty-state
+    title="Add a PG property first"
+    description="You need at least one PG property before creating rooms and beds."
+    actionLabel="Go to PG Properties"
+    actionTestId="rooms-go-properties-button"
+    (action)="goToProperties()" />
+} @else if (rooms().length === 0) {
+  <app-empty-state
+    title="No rooms created yet"
+    description="Add rooms to automatically generate beds and track vacant capacity."
+    actionLabel="+ Add First Room"
+    actionTestId="room-empty-add-button"
+    (action)="openCreateForm()" />
+} @else if (filteredRooms().length === 0) {
+  <app-empty-state
+    title="No rooms match your filter"
+    description="Try clearing the search query or selecting All Statuses." />
+} @else {
+  <!-- Desktop Table -->
+  <div class="card responsive-table-wrap">
+    <table class="data-table" data-testid="rooms-table">
+      <thead>
+        <tr>
+          <th>Room & Floor</th>
+          <th>Property</th>
+          <th>Occupancy</th>
+          <th>Rent / Bed</th>
+          <th>Status</th>
+          <th>Bed Map (Green = Vacant · Blue = Occupied)</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (room of pagedRooms(); track room.id) {
+          <tr [attr.data-testid]="'room-row-' + room.id">
+            <td><strong>Room {{ room.roomNumber }}</strong><div class="card-sub">{{ room.floor }} floor</div></td>
+            <td>{{ room.propertyName }}</td>
+            <td><strong>{{ room.occupiedBeds }} / {{ room.totalBeds }}</strong> <span class="card-sub">({{ room.availableBeds }} free)</span></td>
+            <td><strong>{{ room.monthlyRentPerBed | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></td>
+            <td><app-status-badge [status]="room.status" /></td>
+            <td>
+              <div class="bed-chips">
+                @for (bed of room.beds; track bed.id) {
+                  <span
+                    class="bed-chip"
+                    [class.occupied]="bed.status === 'Occupied'"
+                    [title]="bed.currentTenantName || 'Vacant'">
+                    {{ bed.bedLabel }}{{ bed.currentTenantName ? ': ' + bed.currentTenantName : ' · Vacant' }}
+                  </span>
+                }
+              </div>
+            </td>
+            <td>
+              <div class="row-actions">
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  [attr.data-testid]="'room-edit-button-' + room.id"
+                  (click)="openEditForm(room)">
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger btn-sm"
+                  [attr.data-testid]="'room-delete-button-' + room.id"
+                  (click)="confirmDelete(room)">
+                  Delete
+                </button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <app-pagination [page]="page()" [pageSize]="pageSize" [totalItems]="filteredRooms().length" (pageChange)="page.set($event)" />
+  </div>
+
+  <!-- Mobile Cards -->
+  <div class="mobile-card-list" data-testid="rooms-mobile-list">
+    @for (room of pagedRooms(); track room.id) {
+      <article class="card room-mobile-card" [attr.data-testid]="'room-card-' + room.id">
+        <div class="card-top">
+          <div>
+            <h2>Room {{ room.roomNumber }} · {{ room.floor }}</h2>
+            <p class="card-sub">{{ room.propertyName }}</p>
+          </div>
+          <app-status-badge [status]="room.status" />
+        </div>
+
+        <div class="room-summary-row">
+          <span><strong>{{ room.availableBeds }}</strong> of {{ room.totalBeds }} beds vacant</span>
+          <strong>{{ room.monthlyRentPerBed | currency: 'INR' : 'symbol' : '1.0-0' }}/bed</strong>
+        </div>
+
+        <div class="bed-chips">
+          @for (bed of room.beds; track bed.id) {
+            <span class="bed-chip" [class.occupied]="bed.status === 'Occupied'">
+              {{ bed.bedLabel }}{{ bed.currentTenantName ? ' (' + bed.currentTenantName + ')' : ' · Vacant' }}
+            </span>
+          }
+        </div>
+
+        <div class="card-actions">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            [attr.data-testid]="'mobile-room-edit-button-' + room.id"
+            (click)="openEditForm(room)">
+            Edit
+          </button>
+          <button
+            type="button"
+            class="btn btn-danger btn-sm"
+            [attr.data-testid]="'mobile-room-delete-button-' + room.id"
+            (click)="confirmDelete(room)">
+            Delete
+          </button>
+        </div>
+      </article>
+    }
+    <app-pagination [page]="page()" [pageSize]="pageSize" [totalItems]="filteredRooms().length" (pageChange)="page.set($event)" />
+  </div>
+}
+
+<app-confirm-dialog
+  [open]="deletingRoom() !== null"
+  title="Delete Room"
+  [message]="'Delete Room ' + (deletingRoom()?.roomNumber ?? '') + '? Rooms with active tenants or history cannot be deleted.'"
+  confirmLabel="Delete Room"
+  (confirm)="executeDelete()"
+  (cancel)="deletingRoom.set(null)" />

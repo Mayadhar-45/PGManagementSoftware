@@ -1,0 +1,205 @@
+<div class="page-header">
+  <div>
+    <h1>Subscription & Billing</h1>
+    <p class="page-subtitle">Manage your PG Manager SaaS plan, 30-day trial status, and invoices</p>
+  </div>
+  <div class="cycle-toggle" role="group" aria-label="Billing cycle toggle">
+    <button
+      type="button"
+      class="cycle-btn"
+      [class.active]="billingCycle() === 1"
+      data-testid="billing-cycle-monthly"
+      (click)="billingCycle.set(1)">
+      Monthly
+    </button>
+    <button
+      type="button"
+      class="cycle-btn"
+      [class.active]="billingCycle() === 2"
+      data-testid="billing-cycle-yearly"
+      (click)="billingCycle.set(2)">
+      Yearly (Save ~17%)
+    </button>
+  </div>
+</div>
+
+<app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+@if (loading()) {
+  <app-skeleton-loader variant="cards" [count]="3" />
+} @else {
+  @if (current(); as sub) {
+    <section class="card summary-banner" data-testid="subscription-summary-card">
+      <div class="summary-left">
+        <div class="summary-head">
+          <h2>{{ sub.planName }} Plan</h2>
+          <app-status-badge [status]="sub.status" testId="subscription-status-badge" />
+        </div>
+        <div class="summary-grid">
+          <div><span>Billing Cycle</span><strong>{{ sub.billingCycle }}</strong></div>
+          <div><span>Start Date</span><strong>{{ sub.startDateUtc | date: 'mediumDate' }}</strong></div>
+          <div><span>Expiry Date</span><strong>{{ sub.endDateUtc | date: 'mediumDate' }}</strong></div>
+          <div>
+            <span>Trial Days Left</span>
+            <strong>{{ sub.isTrialActive ? sub.remainingTrialDays + ' days' : '—' }}</strong>
+          </div>
+          <div><span>Max PG Properties</span><strong>{{ sub.maxProperties }}</strong></div>
+          <div><span>Monthly Tariff</span><strong>{{ sub.monthlyPriceInr | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></div>
+        </div>
+      </div>
+
+      <div class="summary-right">
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="submitting()"
+          data-testid="subscription-renew-btn"
+          (click)="requestRenewal()">
+          Renew Subscription
+        </button>
+        <p class="field-hint" style="margin:0.5rem 0 0;max-width:240px;">
+          Phase 1 Demo Billing: Upgrade/renewal creates an invoice activated by Platform Super Admin (separate from tenant rent payments).
+        </p>
+      </div>
+    </section>
+  }
+
+  <!-- Pricing Cards -->
+  <section class="plans-grid" aria-label="Subscription plans">
+    @for (plan of plans(); track plan.id) {
+      <article
+        class="card plan-card"
+        [class.current-plan]="current()?.planCode === plan.code"
+        [attr.data-testid]="'plan-card-' + plan.code">
+        <div class="plan-head">
+          <div>
+            <h3>{{ plan.name }}</h3>
+            <p class="plan-tagline">{{ plan.tagline }}</p>
+          </div>
+          @if (current()?.planCode === plan.code) {
+            <span class="badge badge-primary">Current</span>
+          } @else if (plan.code === 'Standard') {
+            <span class="badge badge-info">Popular</span>
+          }
+        </div>
+
+        <div class="plan-price">
+          {{ priceFor(plan) | currency: 'INR' : 'symbol' : '1.0-0' }}
+          <span>/{{ billingCycle() === 2 ? 'year' : 'month' }}</span>
+        </div>
+
+        <div class="plan-meta">
+          Up to {{ plan.maxProperties }} {{ plan.maxProperties === 1 ? 'PG property' : 'PG properties' }} · {{ plan.defaultTrialDays }}-day free trial
+        </div>
+
+        <ul class="plan-features">
+          @for (ent of plan.entitlements; track ent.featureKey) {
+            @if (ent.isEnabled) {
+              <li>✓ {{ ent.displayName }}</li>
+            }
+          }
+        </ul>
+
+        <div class="plan-action">
+          @if (current()?.planCode === plan.code) {
+            <button type="button" class="btn btn-secondary btn-full" disabled>Active Plan</button>
+          } @else if (canUpgradeTo(plan)) {
+            <button
+              type="button"
+              class="btn btn-primary btn-full"
+              [disabled]="submitting()"
+              [attr.data-testid]="'upgrade-to-' + plan.code"
+              (click)="confirmUpgrade(plan)">
+              Upgrade to {{ plan.name }}
+            </button>
+          } @else {
+            <button type="button" class="btn btn-secondary btn-full" disabled>Included in Higher Tier</button>
+          }
+        </div>
+      </article>
+    }
+  </section>
+
+  <!-- Plan Comparison Matrix -->
+  @if (allFeatureRows().length > 0) {
+    <section class="card section-gap" data-testid="plan-comparison-table">
+      <h2 class="section-title">Plan Feature Comparison</h2>
+      <div class="responsive-table-wrap" style="display:block;overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Feature</th>
+              @for (plan of plans(); track plan.id) {
+                <th>{{ plan.name }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of allFeatureRows(); track row.featureKey) {
+              <tr>
+                <td><strong>{{ row.displayName }}</strong><div class="field-hint">{{ row.category }}</div></td>
+                @for (enabled of row.enabledByPlan; track $index) {
+                  <td>
+                    @if (enabled) {
+                      <span class="badge badge-success">Included</span>
+                    } @else {
+                      <span class="badge badge-neutral">—</span>
+                    }
+                  </td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+
+  <!-- Invoices & Payment History -->
+  <section class="card section-gap" data-testid="subscription-transactions-section">
+    <h2 class="section-title">Subscription Invoices & Payment History</h2>
+    @if (transactions().length === 0) {
+      <app-empty-state
+        title="No subscription invoices yet"
+        description="Trial periods do not incur charges. Upgrade or renewal invoices will appear here." />
+    } @else {
+      <div class="responsive-table-wrap" style="display:block;overflow-x:auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Invoice #</th>
+              <th>Plan</th>
+              <th>Cycle</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Created</th>
+              <th>Reference / Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (tx of transactions(); track tx.id) {
+              <tr>
+                <td><strong>{{ tx.invoiceNumber }}</strong></td>
+                <td>{{ tx.planName }}</td>
+                <td>{{ tx.billingCycle }}</td>
+                <td><strong>{{ tx.amountInr | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></td>
+                <td><app-status-badge [status]="tx.status" /></td>
+                <td>{{ tx.createdAtUtc | date: 'mediumDate' }}</td>
+                <td class="field-hint">{{ tx.paymentReference || tx.notes || tx.paymentMethod }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+}
+
+<app-confirm-dialog
+  [open]="pendingUpgradePlan() !== null"
+  title="Request Plan Upgrade"
+  [message]="'Generate an upgrade invoice for ' + (pendingUpgradePlan()?.name ?? '') + ' (' + (billingCycle() === 2 ? 'Yearly' : 'Monthly') + ')? Online Razorpay checkout will arrive in Phase 2; Platform Super Admin activates Phase 1 invoices.'"
+  confirmLabel="Create Upgrade Request"
+  [destructive]="false"
+  (confirm)="executeUpgrade()"
+  (cancel)="pendingUpgradePlan.set(null)" />

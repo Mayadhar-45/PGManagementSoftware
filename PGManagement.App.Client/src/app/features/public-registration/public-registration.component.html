@@ -1,0 +1,198 @@
+<div class="public-page">
+  <div class="public-container">
+    @if (loading()) {
+      <div class="card">
+        <app-loading-spinner message="Verifying your registration link..." />
+      </div>
+    } @else if (fatalError()) {
+      <section class="card status-card" data-testid="public-registration-error">
+        <h1>Registration Link Unavailable</h1>
+        <p>{{ fatalError() }}</p>
+        <p class="hint-text">Please contact the PG owner for a fresh registration link.</p>
+      </section>
+    } @else if (submitted()) {
+      <section class="card status-card" data-testid="registration-submitted-success">
+        <h1>Application Submitted!</h1>
+        <p>Thank you for registering with <strong>{{ context()?.propertyName }}</strong>.</p>
+        <p class="hint-text">The PG owner will review your details and confirm your room and bed allocation shortly.</p>
+      </section>
+    } @else if (context(); as ctx) {
+      <header class="card pub-header">
+        <div class="pub-brand-row">
+          <span class="pub-logo">PG</span>
+          <span class="pub-badge">PG Manager · Digital Tenant Onboarding</span>
+        </div>
+        <h1>{{ ctx.propertyName }}</h1>
+        <p class="hint-text">{{ ctx.city }} · Secure link valid until {{ ctx.expiresAtUtc | date: 'medium' }}</p>
+      </header>
+
+      <app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+      <form class="pub-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <section class="card">
+          <h2>1. Personal Information</h2>
+          <div class="form-grid form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="reg-name">Full Name *</label>
+              <input id="reg-name" type="text" class="form-input" formControlName="fullName" data-testid="registration-full-name" />
+              @if (form.controls.fullName.touched && form.controls.fullName.invalid) {
+                <span class="field-error">Full name is required.</span>
+              }
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="reg-phone">Mobile Number (10 digits) *</label>
+              <input id="reg-phone" type="tel" class="form-input" formControlName="mobileNumber" data-testid="registration-phone" />
+              @if (form.controls.mobileNumber.touched && form.controls.mobileNumber.invalid) {
+                <span class="field-error">Enter a valid 10-digit Indian mobile number.</span>
+              }
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="reg-email">Email (Optional)</label>
+              <input id="reg-email" type="email" class="form-input" formControlName="email" data-testid="registration-email" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="reg-dob">Date of Birth (Optional)</label>
+              <input id="reg-dob" type="date" class="form-input" formControlName="dateOfBirth" data-testid="registration-dob" />
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>2. Address Information</h2>
+          <div class="form-grid form-grid-2">
+            <div class="form-field form-span-2">
+              <label class="form-label" for="reg-cur-addr">Current Address *</label>
+              <input id="reg-cur-addr" type="text" class="form-input" formControlName="currentAddress" data-testid="registration-address" />
+            </div>
+            <div class="form-field form-span-2">
+              <label class="form-label" for="reg-perm-addr">Permanent Address *</label>
+              <input id="reg-perm-addr" type="text" class="form-input" formControlName="permanentAddress" data-testid="registration-permanent-address" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="reg-city">City *</label>
+              <input id="reg-city" type="text" class="form-input" formControlName="city" data-testid="registration-city" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="reg-state">State *</label>
+              <input id="reg-state" type="text" class="form-input" formControlName="state" data-testid="registration-state" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="reg-pin">PIN Code *</label>
+              <input id="reg-pin" type="text" class="form-input" formControlName="pinCode" data-testid="registration-pincode" />
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>3. Emergency Contact</h2>
+          <div class="form-grid form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="reg-em-name">Contact Name *</label>
+              <input id="reg-em-name" type="text" class="form-input" formControlName="emergencyContactName" data-testid="registration-emergency-contact" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="reg-em-rel">Relationship *</label>
+              <input id="reg-em-rel" type="text" class="form-input" formControlName="emergencyContactRelationship" placeholder="e.g. Father, Mother, Sibling" data-testid="registration-emergency-relationship" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="reg-em-phone">Emergency Contact Mobile *</label>
+              <input id="reg-em-phone" type="tel" class="form-input" formControlName="emergencyContactNumber" data-testid="registration-emergency-phone" />
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>4. Stay Preferences</h2>
+          <div class="form-grid form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="reg-join">Expected Joining Date *</label>
+              <input id="reg-join" type="date" class="form-input" formControlName="expectedJoiningDate" data-testid="registration-joining-date" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="reg-room">Preferred Room (Optional)</label>
+              <select
+                id="reg-room"
+                class="form-select"
+                formControlName="preferredRoomId"
+                data-testid="registration-preferred-room"
+                (change)="onRoomChanged()">
+                <option value="">Any available room</option>
+                @for (room of ctx.availableRooms; track room.roomId) {
+                  <option [value]="room.roomId">
+                    Room {{ room.roomNumber }} ({{ room.floor }}) - ₹{{ room.monthlyRentPerBed }}/bed
+                  </option>
+                }
+              </select>
+            </div>
+            @if (bedsForSelectedRoom().length > 0) {
+              <div class="form-field">
+                <label class="form-label" for="reg-bed">Preferred Bed (Optional)</label>
+                <select id="reg-bed" class="form-select" formControlName="preferredBedId" data-testid="registration-preferred-bed">
+                  <option value="">Any vacant bed</option>
+                  @for (bed of bedsForSelectedRoom(); track bed.bedId) {
+                    <option [value]="bed.bedId">{{ bed.bedLabel }}</option>
+                  }
+                </select>
+              </div>
+            }
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>5. Document Upload</h2>
+          <p class="hint-text" style="margin-bottom: 0.75rem;">
+            Upload your photo, permitted ID proof, or rental agreement (JPG, PNG, WEBP, or PDF up to 5 MB). Aadhaar is not mandatory.
+          </p>
+          <div class="form-grid form-grid-2">
+            <div class="form-field">
+              <label class="form-label" for="doc-type">Document Type</label>
+              <select
+                id="doc-type"
+                class="form-select"
+                data-testid="registration-document-type"
+                [ngModel]="selectedDocumentType()"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="selectedDocumentType.set($event)">
+                <option [ngValue]="1">Tenant Photograph</option>
+                <option [ngValue]="2">Permitted Identity Document</option>
+                <option [ngValue]="3">PG / Rental Agreement</option>
+                <option [ngValue]="4">Other Document</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="doc-file">Choose File</label>
+              <input
+                id="doc-file"
+                type="file"
+                class="form-input"
+                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                [disabled]="uploading()"
+                data-testid="registration-document-upload"
+                (change)="onFileSelected($event)" />
+            </div>
+          </div>
+
+          @if (uploading()) {
+            <p class="hint-text" style="margin-top: 0.5rem;">Uploading document securely...</p>
+          }
+
+          @if (uploadedDocs().length > 0) {
+            <ul class="uploaded-list" data-testid="registration-uploaded-docs">
+              @for (doc of uploadedDocs(); track doc.id) {
+                <li>{{ doc.documentType }}: {{ doc.originalFileName }}</li>
+              }
+            </ul>
+          }
+        </section>
+
+        <button
+          type="submit"
+          class="btn btn-primary btn-full"
+          [disabled]="submitting() || uploading()"
+          data-testid="registration-submit">
+          {{ submitting() ? 'Submitting Application...' : 'Submit Registration' }}
+        </button>
+      </form>
+    }
+  </div>
+</div>

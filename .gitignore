@@ -55,3 +55,21 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Frontend (Angular / pnpm)
+node_modules/
+dist/
+.angular/
+
+# Generated SPA static files in API wwwroot
+PGManagement.App.Server/wwwroot/
+
+# Private uploaded tenant documents
+storage/*
+!storage/.gitkeep
+
+# Visual Studio caches and user files
+.vs/
+*.suo
+*.user
+*.slnLaunch.user

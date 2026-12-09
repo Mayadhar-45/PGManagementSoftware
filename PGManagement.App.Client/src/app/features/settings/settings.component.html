@@ -1,0 +1,153 @@
+<div class="page-header">
+  <div>
+    <h1>Settings</h1>
+    <p class="page-subtitle">Manage your PG profile, account security, notifications, and plan access</p>
+  </div>
+</div>
+
+<div class="tab-bar">
+  <button type="button" class="tab-btn" [class.active]="activeTab() === 'profile'" data-testid="settings-tab-profile" (click)="activeTab.set('profile')">
+    Owner & PG Profile
+  </button>
+  <button type="button" class="tab-btn" [class.active]="activeTab() === 'security'" data-testid="settings-tab-security" (click)="activeTab.set('security')">
+    Security & Password
+  </button>
+  <button type="button" class="tab-btn" [class.active]="activeTab() === 'notifications'" data-testid="settings-tab-notifications" (click)="activeTab.set('notifications')">
+    Notifications ({{ subscriptionApi.unreadNotificationCount() }})
+  </button>
+  <button type="button" class="tab-btn" [class.active]="activeTab() === 'staff'" data-testid="settings-tab-staff" (click)="activeTab.set('staff')">
+    Staff & Permissions
+  </button>
+</div>
+
+<app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+@if (activeTab() === 'profile') {
+  @if (authService.currentUser(); as user) {
+    <div class="settings-grid">
+      <section class="card">
+        <div class="section-head">
+          <h2>Owner Profile</h2>
+          <app-status-badge status="Active" [label]="user.role" />
+        </div>
+        <form class="form-grid" [formGroup]="profileForm" (ngSubmit)="saveProfile()" novalidate>
+          <div class="form-field">
+            <label class="form-label">PG / Business Organization</label>
+            <input type="text" class="form-input" [value]="user.organizationName" disabled />
+          </div>
+          <div class="form-field">
+            <label class="form-label">Email Address</label>
+            <input type="email" class="form-input" [value]="user.email" disabled />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="set-name">Full Name *</label>
+            <input id="set-name" type="text" class="form-input" formControlName="fullName" data-testid="settings-fullname-input" />
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="set-phone">Mobile Number *</label>
+            <input id="set-phone" type="tel" class="form-input" formControlName="phoneNumber" data-testid="settings-phone-input" />
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary" [disabled]="savingProfile()" data-testid="settings-save-profile">
+              {{ savingProfile() ? 'Saving...' : 'Save Profile' }}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>PG Buildings ({{ propertyContext.properties().length }})</h2>
+          <a routerLink="/properties" class="btn btn-secondary btn-sm">Manage Properties</a>
+        </div>
+        <div class="prop-list">
+          @for (p of propertyContext.properties(); track p.id) {
+            <div class="prop-row">
+              <div>
+                <strong>{{ p.name }}</strong>
+                <div class="field-hint">{{ p.city }}, {{ p.state }} · {{ p.totalRooms }} rooms · {{ p.totalBeds }} beds</div>
+              </div>
+              <app-status-badge [status]="p.isActive ? 'Active' : 'Inactive'" />
+            </div>
+          } @empty {
+            <p class="field-hint">No PG properties created yet.</p>
+          }
+        </div>
+      </section>
+    </div>
+  }
+} @else if (activeTab() === 'security') {
+  <section class="card" style="max-width:520px;">
+    <h2 class="section-title">Change Password</h2>
+    <form class="form-grid" [formGroup]="passwordForm" (ngSubmit)="changePassword()" novalidate>
+      <div class="form-field">
+        <label class="form-label" for="cur-pwd">Current Password</label>
+        <div class="password-wrap">
+          <input id="cur-pwd" [type]="showCurrentPassword() ? 'text' : 'password'" class="form-input password-input" formControlName="currentPassword" data-testid="settings-current-password" />
+          <app-password-toggle [visible]="showCurrentPassword()" (toggled)="showCurrentPassword.set(!showCurrentPassword())" />
+        </div>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="new-pwd">New Password (min 8 chars)</label>
+        <div class="password-wrap">
+          <input id="new-pwd" [type]="showNewPassword() ? 'text' : 'password'" class="form-input password-input" formControlName="newPassword" data-testid="settings-new-password" />
+          <app-password-toggle [visible]="showNewPassword()" (toggled)="showNewPassword.set(!showNewPassword())" />
+        </div>
+      </div>
+      <div class="form-field">
+        <label class="form-label" for="cnf-pwd">Confirm New Password</label>
+        <div class="password-wrap">
+          <input id="cnf-pwd" [type]="showConfirmPassword() ? 'text' : 'password'" class="form-input password-input" formControlName="confirmPassword" data-testid="settings-confirm-password" />
+          <app-password-toggle [visible]="showConfirmPassword()" (toggled)="showConfirmPassword.set(!showConfirmPassword())" />
+        </div>
+        @if (passwordForm.controls.confirmPassword.touched && passwordForm.hasError('passwordMismatch')) {
+          <span class="field-error">New passwords must match.</span>
+        }
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary" [disabled]="savingPassword()" data-testid="settings-change-password-btn">
+          {{ savingPassword() ? 'Updating...' : 'Update Password' }}
+        </button>
+      </div>
+    </form>
+  </section>
+} @else if (activeTab() === 'notifications') {
+  <section class="card">
+    <h2 class="section-title">Account & Trial Reminder History</h2>
+    <p class="field-hint" style="margin-bottom:1rem;">
+      Trial reminders are automatically queued 7 days before expiry, 3 days before expiry, and on expiry date.
+    </p>
+    <div class="prop-list">
+      @for (n of subscriptionApi.notifications(); track n.id) {
+        <div class="prop-row" [class.unread-row]="!n.isRead">
+          <div>
+            <strong>{{ n.title }}</strong>
+            <div class="field-hint">{{ n.message }}</div>
+            <div class="field-hint">{{ n.createdAtUtc | date: 'medium' }}</div>
+          </div>
+          @if (!n.isRead) {
+            <button type="button" class="btn btn-secondary btn-sm" (click)="markRead(n.id)">Mark Read</button>
+          } @else {
+            <span class="badge badge-neutral">Read</span>
+          }
+        </div>
+      } @empty {
+        <p class="field-hint">No system or billing notifications yet.</p>
+      }
+    </div>
+  </section>
+} @else {
+  @if (!subscriptionApi.hasFeature('Staff.Management')) {
+    <app-feature-lock-banner
+      requiredPlan="Premium"
+      title="Staff Accounts & Role-Based Permissions"
+      description="Multi-staff accounts with activity auditing and restricted financial visibility require the Premium plan." />
+  } @else {
+    <section class="card" style="max-width:640px;">
+      <h2 class="section-title">Staff & Role Management (Included in Premium)</h2>
+      <p class="field-hint" style="margin:0;">
+        Your organization is entitled to Staff Management (`Staff.Management`). Sub-account creation and role-permission assignment endpoints are scheduled for Phase 2 so only verified Owner login is active right now.
+      </p>
+    </section>
+  }
+}

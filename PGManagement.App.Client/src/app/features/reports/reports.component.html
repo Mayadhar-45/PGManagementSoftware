@@ -1,0 +1,205 @@
+<div class="page-header">
+  <div>
+    <h1>Reports & Analytics</h1>
+    <p class="page-subtitle">Annual income vs. expenses, pending rent summary, occupancy & Excel/PDF exports</p>
+  </div>
+  <div class="header-actions no-print">
+    <select class="form-select" [ngModel]="selectedPropertyId()" (ngModelChange)="onPropertyChange($event)" data-testid="reports-property-filter">
+      <option value="">All Properties (Combined)</option>
+      @for (prop of properties(); track prop.id) {
+        <option [value]="prop.id">{{ prop.name }}</option>
+      }
+    </select>
+    <select class="form-select" [(ngModel)]="selectedYear" (ngModelChange)="onFilterChange()" data-testid="reports-year-filter">
+      @for (y of years; track y) {
+        <option [ngValue]="y">{{ y }}</option>
+      }
+    </select>
+    @if (exportExcelPdfUnlocked()) {
+      <button type="button" class="btn btn-secondary" data-testid="reports-export-csv" (click)="exportCsv()">
+        Export Excel (CSV)
+      </button>
+      <button type="button" class="btn btn-secondary" data-testid="reports-export-pdf" (click)="printPdfReport()">
+        Print / Save PDF
+      </button>
+    }
+    <button
+      type="button"
+      class="btn btn-primary"
+      [disabled]="exporting()"
+      data-testid="reports-export-button"
+      (click)="exportData()">
+      {{ exporting() ? 'Exporting...' : 'JSON Backup' }}
+    </button>
+  </div>
+</div>
+
+<app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+@if (!reportsUnlocked()) {
+  <app-feature-lock-banner
+    requiredPlan="Standard"
+    title="Standard / Premium Reports & Exports"
+    description="Detailed monthly collection reports, pending rent aging, occupancy analytics, and CSV/PDF exports are included in Standard and Premium plans. Basic plans still have full JSON data backup above." />
+} @else if (loading()) {
+  <app-skeleton-loader variant="cards" [count]="4" />
+  <div style="margin-top:1rem;"><app-skeleton-loader variant="table" [count]="5" /></div>
+} @else {
+  <section class="stats-grid" style="margin-bottom: 1.25rem;" aria-label="Annual financial totals">
+    <app-stat-card label="Collected ({{ selectedYear() }})" [value]="(annualTotals().collected | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" valueTone="success" />
+    <app-stat-card label="Expenses ({{ selectedYear() }})" [value]="(annualTotals().expenses | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" valueTone="danger" />
+    <app-stat-card label="Net Operating Income" [value]="(annualTotals().netIncome | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" valueTone="primary" />
+    <app-stat-card label="Open Pending Dues" [value]="pendingRent().length" valueTone="warning" />
+  </section>
+
+  <!-- Annual Bar Chart -->
+  <section class="card report-section">
+    <div class="occ-top" style="margin-bottom:0.75rem;">
+      <h2 style="margin:0;">Collection vs Expenses ({{ selectedYear() }})</h2>
+      <div class="legend-row">
+        <span><span class="dot dot-in"></span>Collected</span>
+        <span><span class="dot dot-exp"></span>Expenses</span>
+      </div>
+    </div>
+    <div class="year-chart">
+      @for (bar of chartBars(); track bar.label) {
+        <div class="bar-col">
+          <div class="bar-pair">
+            <div class="bar bar-in" [style.height.%]="bar.collectedPct || 3" [attr.title]="bar.label + ' Collected: ₹' + bar.collected"></div>
+            <div class="bar bar-exp" [style.height.%]="bar.expensesPct || 3" [attr.title]="bar.label + ' Expenses: ₹' + bar.expenses"></div>
+          </div>
+          <span class="bar-lbl">{{ bar.label }}</span>
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- Occupancy Report -->
+  <section class="report-section" data-testid="reports-occupancy">
+    <h2>Occupancy Report</h2>
+    @if (occupancy().length === 0) {
+      <app-empty-state title="No properties yet" description="Add PG properties and rooms to view occupancy metrics." />
+    } @else {
+      <div class="occupancy-grid">
+        @for (item of occupancy(); track item.propertyId) {
+          <article class="card occ-card">
+            <div class="occ-top">
+              <strong>{{ item.propertyName }}</strong>
+              <span class="badge badge-primary">{{ item.occupancyRatePercent }}% full</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" [style.width.%]="item.occupancyRatePercent"></div>
+            </div>
+            <div class="occ-meta">
+              <span>{{ item.totalRooms }} rooms</span>
+              <span>{{ item.occupiedBeds }} / {{ item.totalBeds }} beds occupied</span>
+              <span>{{ item.vacantBeds }} vacant</span>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </section>
+
+  <!-- Pending Rent Report -->
+  <section class="report-section" data-testid="reports-pending-rent">
+    <h2>Pending Rent ({{ pendingRent().length }})</h2>
+    @if (pendingRent().length === 0) {
+      <div class="card">
+        <p style="margin: 0; color: var(--success); font-weight: 600;">All rent dues are settled!</p>
+      </div>
+    } @else {
+      <div class="card responsive-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tenant</th>
+              <th>Property & Room</th>
+              <th>Period & Due Date</th>
+              <th>Status</th>
+              <th>Outstanding</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of pendingRent(); track item.rentRecordId) {
+              <tr>
+                <td><strong>{{ item.tenantName }}</strong><div class="sub">{{ item.mobileNumber }}</div></td>
+                <td>{{ item.propertyName }} · Room {{ item.roomNumber || '-' }}</td>
+                <td>{{ monthLabel(item.billingMonth) }} {{ item.billingYear }} · Due {{ item.dueDate }}</td>
+                <td><app-status-badge [status]="item.status" /></td>
+                <td><strong class="text-warning">{{ item.outstandingAmount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mobile-card-list">
+        @for (item of pendingRent(); track item.rentRecordId) {
+          <article class="card pend-card">
+            <div class="occ-top">
+              <div>
+                <strong>{{ item.tenantName }}</strong>
+                <div class="sub">{{ item.propertyName }} · Room {{ item.roomNumber || '-' }} · {{ monthLabel(item.billingMonth) }} {{ item.billingYear }}</div>
+              </div>
+              <strong class="text-warning">{{ item.outstandingAmount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+            </div>
+            <div class="occ-meta">
+              <app-status-badge [status]="item.status" />
+              <a [href]="'tel:' + item.mobileNumber">Call {{ item.mobileNumber }}</a>
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </section>
+
+  <!-- Monthly Revenue vs Expense Table -->
+  <section class="report-section" data-testid="reports-monthly-overview">
+    <h2>Monthly Financial Summary ({{ selectedYear() }})</h2>
+    <div class="card responsive-table-wrap">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Month</th>
+            <th>Rent Billed</th>
+            <th>Rent Collected</th>
+            <th>Pending</th>
+            <th>Expenses</th>
+            <th>Net Income</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (pt of monthlyOverview(); track pt.month) {
+            <tr>
+              <td><strong>{{ monthLabel(pt.month) }}</strong></td>
+              <td>{{ pt.rentBilled | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
+              <td class="text-success">{{ pt.rentCollected | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
+              <td class="text-warning">{{ pt.pendingRent | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
+              <td class="text-danger">{{ pt.totalExpenses | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
+              <td><strong>{{ pt.netIncome | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="mobile-card-list">
+      @for (pt of monthlyOverview(); track pt.month) {
+        @if (pt.rentBilled > 0 || pt.rentCollected > 0 || pt.totalExpenses > 0) {
+          <article class="card pend-card">
+            <div class="occ-top">
+              <strong>{{ monthLabel(pt.month) }} {{ pt.year }}</strong>
+              <strong>Net: {{ pt.netIncome | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+            </div>
+            <div class="occ-meta">
+              <span class="text-success">In: {{ pt.rentCollected | currency: 'INR' : 'symbol' : '1.0-0' }}</span>
+              <span class="text-warning">Due: {{ pt.pendingRent | currency: 'INR' : 'symbol' : '1.0-0' }}</span>
+              <span class="text-danger">Exp: {{ pt.totalExpenses | currency: 'INR' : 'symbol' : '1.0-0' }}</span>
+            </div>
+          </article>
+        }
+      }
+    </div>
+  </section>
+}
