@@ -1,0 +1,108 @@
+<div class="auth-canvas">
+  <div class="auth-center-wrap">
+    <div class="auth-top-brand">
+      <div class="auth-logo">{{ brandBadge() }}</div>
+      @if (rememberedOrg()) {
+        <span class="auth-brand-name">{{ rememberedOrg() }}</span>
+      } @else {
+        <span class="auth-brand-name">PG Owner Portal</span>
+      }
+    </div>
+
+    <section class="card auth-card">
+      <div class="auth-head">
+        <h1 class="auth-title">
+          {{ rememberedName() ? 'Welcome back, ' + rememberedName() : 'Welcome back' }}
+        </h1>
+        <p class="auth-subtitle">
+          {{ rememberedOrg() ? 'Sign in to ' + rememberedOrg() : 'Sign in to manage rooms, tenants, and monthly rent' }}
+        </p>
+      </div>
+
+      <app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+      <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="login-email">Email Address</label>
+          <div class="input-icon-wrap">
+            <svg class="input-icon-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+              <rect x="3" y="5" width="14" height="10" rx="2" />
+              <path d="m4 6 6 4.5L16 6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <input
+              id="login-email"
+              type="email"
+              class="form-input input-with-icon"
+              formControlName="email"
+              autocomplete="email"
+              placeholder="owner@yourpg.com"
+              data-testid="login-email" />
+          </div>
+          @if (form.controls.email.touched && form.controls.email.invalid) {
+            <span class="field-error">Enter a valid email address.</span>
+          }
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="login-password">Password</label>
+          <div class="password-wrap">
+            <input
+              id="login-password"
+              [type]="showPassword() ? 'text' : 'password'"
+              class="form-input password-input"
+              formControlName="password"
+              autocomplete="current-password"
+              placeholder="Enter your password"
+              data-testid="login-password" />
+            <app-password-toggle
+              [visible]="showPassword()"
+              testId="login-password-toggle"
+              (toggled)="togglePassword()" />
+          </div>
+          @if (form.controls.password.touched && form.controls.password.invalid) {
+            <span class="field-error">Password is required.</span>
+          }
+        </div>
+
+        <div class="auth-row">
+          <label class="remember-label">
+            <input type="checkbox" formControlName="rememberMe" data-testid="login-remember-me" />
+            <span>Remember me</span>
+          </label>
+          <button
+            type="button"
+            class="link-btn"
+            data-testid="login-forgot-link"
+            (click)="toggleForgotHint()">
+            Forgot password?
+          </button>
+        </div>
+
+        @if (showForgotHint()) {
+          <div class="info-note" data-testid="login-forgot-note">
+            Self-service email reset is not enabled yet. Update your password from Settings once signed in or contact support.
+          </div>
+        }
+
+        <button
+          type="submit"
+          class="btn btn-primary btn-full auth-submit-btn"
+          [disabled]="loading()"
+          data-testid="login-submit">
+          {{ loading() ? 'Signing in...' : 'Sign In' }}
+        </button>
+      </form>
+
+      <div class="auth-footer">
+        New here?
+        <a routerLink="/register" data-testid="login-register-link">Create owner account (30-day free trial)</a>
+      </div>
+    </section>
+
+    <div class="auth-trust-strip">
+      <span>✓ Multi-PG Isolation</span>
+      <span>✓ WhatsApp Tenant Onboarding</span>
+      <span>✓ 30-Day Free Trial</span>
+    </div>
+  </div>
+</div>

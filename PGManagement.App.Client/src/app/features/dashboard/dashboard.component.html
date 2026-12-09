@@ -1,0 +1,306 @@
+<div class="page-header">
+  <div>
+    <h1 data-testid="dashboard-welcome-heading">Welcome, {{ ownerFirstName() }}</h1>
+    <p class="page-subtitle">{{ workspaceContextLabel() }} · Live occupancy, monthly collections & expenses</p>
+  </div>
+  <div class="header-actions">
+    <select
+      class="form-select header-select"
+      aria-label="Filter by PG property"
+      data-testid="dashboard-property-filter"
+      [ngModel]="propertyContext.selectedPropertyId()"
+      (ngModelChange)="onPropertyChange($event)">
+      <option value="">All Properties (Combined)</option>
+      @for (prop of propertyContext.properties(); track prop.id) {
+        <option [value]="prop.id">{{ prop.name }}</option>
+      }
+    </select>
+    <a routerLink="/properties" class="btn btn-secondary btn-sm">Manage Properties</a>
+  </div>
+</div>
+
+@if (subscriptionApi.currentSubscription(); as sub) {
+  @if (!sub.isWritable) {
+    <div class="trial-banner danger card" data-testid="dashboard-expired-banner">
+      <div>
+        <strong>Subscription {{ sub.status }}</strong> — All your PG data is preserved safely. Renew your plan to resume adding or editing records.
+      </div>
+      <a routerLink="/subscription" class="btn btn-primary btn-sm">Renew Plan</a>
+    </div>
+  } @else if (sub.isTrialActive) {
+    <div class="trial-banner info card" data-testid="dashboard-trial-banner">
+      <div>
+        <strong>{{ sub.planName }} 30-Day Free Trial:</strong>
+        <span> {{ sub.remainingTrialDays }} {{ sub.remainingTrialDays === 1 ? 'day' : 'days' }} remaining. Full plan features unlocked.</span>
+      </div>
+      <a routerLink="/subscription" class="btn btn-primary btn-sm" data-testid="dashboard-upgrade-btn">Choose Paid Plan</a>
+    </div>
+  }
+}
+
+<app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+@if (loading()) {
+  <app-skeleton-loader variant="cards" [count]="4" />
+  <div style="margin-top:1rem;">
+    <app-skeleton-loader variant="table" [count]="4" />
+  </div>
+} @else if (summary(); as data) {
+  @if (data.pendingRegistrations > 0) {
+    <div class="banner-info card" data-testid="dashboard-pending-registrations">
+      <span>
+        <strong>{{ data.pendingRegistrations }}</strong>
+        tenant {{ data.pendingRegistrations === 1 ? 'application is' : 'applications are' }} waiting for review.
+      </span>
+      <a routerLink="/tenants" class="btn btn-primary btn-sm" data-testid="dashboard-pending-registrations-link">
+        Review Applications
+      </a>
+    </div>
+  }
+
+  @if (propertyContext.properties().length === 0) {
+    <div style="margin-bottom: 1.25rem;">
+      <app-empty-state
+        title="Set up your first PG property"
+        description="Add your PG building details first, then create rooms and share tenant registration links."
+        actionLabel="Add Property"
+        actionTestId="dashboard-add-property-cta"
+        (action)="goToProperties()" />
+    </div>
+  }
+
+  <div class="quick-actions-row" aria-label="Quick actions">
+    <a routerLink="/rent" class="quick-action-pill"><span>₹</span> Record Rent</a>
+    <a routerLink="/tenants" class="quick-action-pill"><span>+</span> Add Tenant / Link</a>
+    <a routerLink="/rooms" class="quick-action-pill"><span>+</span> Manage Rooms</a>
+    <a routerLink="/expenses" class="quick-action-pill"><span>+</span> Add Expense</a>
+    <a routerLink="/subscription" class="quick-action-pill"><span>★</span> Subscription Plan</a>
+  </div>
+
+  <section class="stats-grid" aria-label="PG summary metrics">
+    <app-stat-card label="Total Rooms" [value]="data.totalRooms" testId="dashboard-total-rooms" />
+    <app-stat-card label="Total Beds" [value]="data.totalBeds" testId="dashboard-total-beds" />
+    <app-stat-card label="Occupied Beds" [value]="data.occupiedBeds" valueTone="primary" [badge]="(occupancyRate() | number:'1.0-0') + '%'" badgeTone="info" testId="dashboard-occupied-beds" />
+    <app-stat-card label="Vacant Beds" [value]="data.vacantBeds" valueTone="success" testId="dashboard-vacant-beds" />
+    <app-stat-card label="Active Tenants" [value]="data.totalActiveTenants" testId="dashboard-active-tenants" />
+    <app-stat-card
+      label="Rent Collected (Month)"
+      [value]="(data.monthlyRentCollected | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'"
+      valueTone="success"
+      testId="dashboard-rent-collected" />
+    <app-stat-card
+      label="Pending Rent (Month)"
+      [value]="(data.pendingRent | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'"
+      valueTone="warning"
+      testId="dashboard-pending-rent" />
+    <app-stat-card
+      label="Expenses (Month)"
+      [value]="(data.monthlyExpenses | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'"
+      valueTone="danger"
+      testId="dashboard-monthly-expenses" />
+  </section>
+
+  <!-- Charts Section -->
+  <section class="charts-grid" aria-label="PG analytics charts">
+    <article class="card">
+      <div class="section-head">
+        <div>
+          <h2>Income vs Expenses</h2>
+          <p class="chart-sub">{{ reportsEnabled() ? 'Last 6 months rent collected vs building expenses' : 'Current month collection vs expenses' }}</p>
+        </div>
+        <div class="legend-row">
+          <span class="legend-chip"><span class="dot dot-income"></span>Collection</span>
+          <span class="legend-chip"><span class="dot dot-expense"></span>Expenses</span>
+        </div>
+      </div>
+
+      @if (reportsEnabled() && chartPoints().length > 0) {
+        <div class="bar-chart" data-testid="dashboard-income-expense-chart">
+          @for (pt of chartPoints(); track pt.label) {
+            <div class="bar-col">
+              <div class="bar-pair">
+                <div
+                  class="bar bar-income"
+                  [style.height.%]="pt.collectedPct || 4"
+                  [attr.title]="pt.label + ' Collection: ₹' + pt.collected">
+                </div>
+                <div
+                  class="bar bar-expense"
+                  [style.height.%]="pt.expensesPct || 4"
+                  [attr.title]="pt.label + ' Expenses: ₹' + pt.expenses">
+                </div>
+              </div>
+              <span class="bar-label">{{ pt.label }}</span>
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="month-compare" data-testid="dashboard-month-compare">
+          <div class="compare-row">
+            <div class="compare-head">
+              <span>Rent Collected</span>
+              <strong class="text-success">{{ data.monthlyRentCollected | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill fill-income" [style.width.%]="currentMonthComparison().incomePct"></div>
+            </div>
+          </div>
+          <div class="compare-row">
+            <div class="compare-head">
+              <span>Monthly Expenses</span>
+              <strong class="text-danger">{{ data.monthlyExpenses | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill fill-expense" [style.width.%]="currentMonthComparison().expensePct"></div>
+            </div>
+          </div>
+          @if (!reportsEnabled()) {
+            <app-feature-lock-banner
+              requiredPlan="Standard"
+              title="Unlock 6-Month Collection & Expense Trends"
+              description="Upgrade to Standard or Premium to view multi-month analytics and export Excel/PDF reports." />
+          }
+        </div>
+      }
+    </article>
+
+    <article class="card occupancy-card" data-testid="dashboard-occupancy-chart">
+      <div class="section-head">
+        <div>
+          <h2>Occupancy Overview</h2>
+          <p class="chart-sub">{{ data.occupiedBeds }} occupied of {{ data.totalBeds }} total beds</p>
+        </div>
+      </div>
+
+      <div class="donut-wrap">
+        <svg viewBox="0 0 120 120" class="donut-svg" aria-label="Occupancy rate chart">
+          <circle cx="60" cy="60" r="46" fill="none" stroke="#e2e8f0" stroke-width="14" />
+          <circle
+            cx="60"
+            cy="60"
+            r="46"
+            fill="none"
+            stroke="#4f46e5"
+            stroke-width="14"
+            stroke-linecap="round"
+            [attr.stroke-dasharray]="289.03"
+            [attr.stroke-dashoffset]="289.03 - (289.03 * occupancyRate()) / 100"
+            transform="rotate(-90 60 60)" />
+          <text x="60" y="57" text-anchor="middle" class="donut-pct">{{ occupancyRate() }}%</text>
+          <text x="60" y="73" text-anchor="middle" class="donut-lbl">Occupied</text>
+        </svg>
+
+        <div class="occupancy-legend">
+          <div class="occ-item">
+            <span class="dot dot-occupied"></span>
+            <span>Occupied Beds</span>
+            <strong>{{ data.occupiedBeds }}</strong>
+          </div>
+          <div class="occ-item">
+            <span class="dot dot-vacant"></span>
+            <span>Vacant Beds</span>
+            <strong>{{ data.vacantBeds }}</strong>
+          </div>
+          <div class="occ-item">
+            <span class="dot dot-total"></span>
+            <span>Net Monthly Position</span>
+            <strong>{{ (data.monthlyRentCollected - data.monthlyExpenses) | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+          </div>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- Operational Lists -->
+  <section class="details-grid">
+    <article class="card">
+      <div class="section-head">
+        <h2>Recent Rent Payments</h2>
+        <a routerLink="/rent">View all</a>
+      </div>
+      @if (data.recentPayments.length === 0) {
+        <p class="muted-empty">No rent payments recorded yet.</p>
+      } @else {
+        <ul class="activity-list" data-testid="dashboard-recent-payments">
+          @for (payment of data.recentPayments; track payment.paymentId) {
+            <li class="activity-item">
+              <div>
+                <div class="item-title">{{ payment.tenantName }}</div>
+                <div class="item-sub">{{ payment.propertyName }} · {{ payment.paymentMethod }} · {{ payment.paymentDate }}</div>
+              </div>
+              <strong class="text-success">{{ payment.amount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+            </li>
+          }
+        </ul>
+      }
+    </article>
+
+    <article class="card">
+      <div class="section-head">
+        <h2>Pending Rent (This Month)</h2>
+        <a routerLink="/rent">Record payment</a>
+      </div>
+      @if (pendingRentItems().length === 0) {
+        <p class="muted-empty">All generated rents for this month are settled.</p>
+      } @else {
+        <ul class="activity-list" data-testid="dashboard-pending-rent-list">
+          @for (item of pendingRentItems(); track item.id) {
+            <li class="activity-item">
+              <div>
+                <div class="item-title">{{ item.tenantName }}</div>
+                <div class="item-sub">{{ item.propertyName }} · Room {{ item.roomNumber || '—' }} · Due {{ item.dueDate }}</div>
+              </div>
+              <div class="right-stack">
+                <strong>{{ item.outstandingAmount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+                <app-status-badge [status]="item.status" />
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    </article>
+
+    <article class="card">
+      <div class="section-head">
+        <h2>Recent Tenant Registrations</h2>
+        <a routerLink="/tenants">Open Tenants</a>
+      </div>
+      @if (recentRegistrations().length === 0) {
+        <p class="muted-empty">No registration links or applications yet.</p>
+      } @else {
+        <ul class="activity-list" data-testid="dashboard-recent-registrations">
+          @for (reg of recentRegistrations(); track reg.id) {
+            <li class="activity-item">
+              <div>
+                <div class="item-title">{{ reg.fullName || 'Unclaimed Registration Link' }}</div>
+                <div class="item-sub">{{ reg.propertyName }} · {{ reg.createdAtUtc | date: 'mediumDate' }}</div>
+              </div>
+              <app-status-badge [status]="reg.status" />
+            </li>
+          }
+        </ul>
+      }
+    </article>
+
+    <article class="card">
+      <div class="section-head">
+        <h2>Recent Activities</h2>
+      </div>
+      @if (data.recentActivities.length === 0) {
+        <p class="muted-empty">No activity logged yet.</p>
+      } @else {
+        <ul class="activity-list" data-testid="dashboard-recent-activities">
+          @for (act of data.recentActivities; track act.id) {
+            <li class="activity-item">
+              <div>
+                <div class="item-title">{{ formatAction(act.action) }}</div>
+                <div class="item-sub">{{ act.entityName }}</div>
+              </div>
+              <span class="item-time">{{ act.createdAtUtc | date: 'short' }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </article>
+  </section>
+}

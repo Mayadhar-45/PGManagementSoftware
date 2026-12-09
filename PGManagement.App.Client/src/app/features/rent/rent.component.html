@@ -1,0 +1,311 @@
+<div class="page-header">
+  <div>
+    <h1>Rent Management</h1>
+    <p class="page-subtitle">Monthly rent overview, payment confirmation, reminders & collection history</p>
+  </div>
+  <div class="header-actions">
+    <button
+      type="button"
+      class="btn btn-secondary"
+      [disabled]="saving() || !autoGenerateUnlocked()"
+      data-testid="rent-generate-bills"
+      (click)="generateBills()">
+      {{ autoGenerateUnlocked() ? 'Generate Monthly Bills' : 'Auto-Generate (Standard+)' }}
+    </button>
+    @if (tenants().length > 0) {
+      <button
+        type="button"
+        class="btn btn-primary"
+        data-testid="rent-record-payment"
+        (click)="openPaymentForm()">
+        + Record Payment
+      </button>
+    }
+  </div>
+</div>
+
+@if (!autoGenerateUnlocked()) {
+  <div style="margin-bottom: 1rem;">
+    <app-feature-lock-banner
+      requiredPlan="Standard"
+      title="Unlock Automated Bill Generation, Partial Payments & WhatsApp Reminders"
+      description="Basic plan supports manual monthly rent recording. Upgrade to Standard or Premium for one-click monthly bill generation, partial payment tracking, and WhatsApp reminder previews." />
+  </div>
+}
+
+<section class="card filter-panel">
+  <div class="form-grid form-grid-3">
+    <div class="form-field">
+      <label class="form-label" for="rent-prop">PG Property</label>
+      <select id="rent-prop" class="form-select" [ngModel]="selectedPropertyId()" (ngModelChange)="onPropertyChange($event)" data-testid="rent-property-filter">
+        <option value="">All Properties</option>
+        @for (prop of properties(); track prop.id) {
+          <option [value]="prop.id">{{ prop.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="rent-month">Month</label>
+      <select id="rent-month" class="form-select" [(ngModel)]="selectedMonth" (ngModelChange)="onFilterChange()" data-testid="rent-month-filter">
+        @for (m of months; track m.value) {
+          <option [ngValue]="m.value">{{ m.label }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="rent-year">Year</label>
+      <select id="rent-year" class="form-select" [(ngModel)]="selectedYear" (ngModelChange)="onFilterChange()" data-testid="rent-year-filter">
+        @for (y of years; track y) {
+          <option [ngValue]="y">{{ y }}</option>
+        }
+      </select>
+    </div>
+  </div>
+</section>
+
+<app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+<!-- Record Payment Modal -->
+<app-modal-dialog
+  [open]="showPaymentForm()"
+  title="Record Rent Payment"
+  subtitle="Log Cash, UPI, Bank Transfer, or Card rent receipts for the selected billing month."
+  maxWidth="620px"
+  testId="rent-payment-form"
+  (closed)="showPaymentForm.set(false)">
+  <app-error-alert [message]="modalError()" (dismiss)="modalError.set(null)" />
+  <form class="form-grid form-grid-2" [formGroup]="paymentForm" (ngSubmit)="requestPaymentConfirmation()" novalidate>
+    <div class="form-field form-span-2">
+      <label class="form-label" for="pay-tenant">Tenant *</label>
+      <select
+        id="pay-tenant"
+        class="form-select"
+        formControlName="tenantId"
+        data-testid="rent-payment-tenant"
+        (change)="onTenantSelected(paymentForm.controls.tenantId.value)">
+        @for (t of tenants(); track t.id) {
+          <option [value]="t.id">{{ t.fullName }} ({{ t.propertyName }} · Room {{ t.roomNumber || '-' }})</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="pay-amount">Amount (₹) *</label>
+      <input id="pay-amount" type="number" class="form-input" formControlName="amount" data-testid="rent-payment-amount" />
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="pay-date">Payment Date *</label>
+      <input id="pay-date" type="date" class="form-input" formControlName="paymentDate" data-testid="rent-payment-date" />
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="pay-method">Payment Method</label>
+      <select id="pay-method" class="form-select" formControlName="paymentMethod" data-testid="rent-payment-method">
+        <option [ngValue]="1">Cash</option>
+        <option [ngValue]="2">UPI</option>
+        <option [ngValue]="3">Bank Transfer</option>
+        <option [ngValue]="4">Card</option>
+        <option [ngValue]="5">Other</option>
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="pay-ref">UPI / Reference Number</label>
+      <input id="pay-ref" type="text" class="form-input" formControlName="referenceNumber" data-testid="rent-payment-reference" />
+    </div>
+    <div class="form-field form-span-2">
+      <label class="form-label" for="pay-notes">Notes (Optional)</label>
+      <input id="pay-notes" type="text" class="form-input" formControlName="notes" data-testid="rent-payment-notes" />
+    </div>
+    <div class="panel-actions form-span-2">
+      <button type="button" class="btn btn-secondary" (click)="showPaymentForm.set(false)">Cancel</button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="rent-payment-submit">
+        {{ saving() ? 'Recording...' : 'Review & Save Payment' }}
+      </button>
+    </div>
+  </form>
+</app-modal-dialog>
+
+<!-- WhatsApp Reminder Preview Modal -->
+<app-modal-dialog
+  [open]="reminderRecord() !== null"
+  title="Preview WhatsApp Rent Reminder"
+  subtitle="Edit your message before opening WhatsApp with this tenant."
+  maxWidth="540px"
+  testId="whatsapp-reminder-modal"
+  (closed)="reminderRecord.set(null)">
+  @if (reminderRecord(); as rec) {
+    <div class="form-grid">
+      <div class="field-hint">Recipient: <strong>{{ rec.tenantName }}</strong> ({{ rec.mobileNumber }})</div>
+      <div class="form-field">
+        <label class="form-label" for="wa-msg">Reminder Message</label>
+        <textarea
+          id="wa-msg"
+          class="form-textarea"
+          [ngModel]="reminderMessage()"
+          (ngModelChange)="reminderMessage.set($event)"
+          data-testid="whatsapp-reminder-text"></textarea>
+      </div>
+      <div class="panel-actions">
+        <button type="button" class="btn btn-secondary" (click)="reminderRecord.set(null)">Close</button>
+        <a
+          class="btn btn-primary"
+          [href]="whatsappReminderUrl()"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="whatsapp-reminder-send">
+          Open in WhatsApp
+        </a>
+      </div>
+    </div>
+  }
+</app-modal-dialog>
+
+@if (summary(); as s) {
+  <section class="stats-grid" style="margin-bottom: 1.25rem;">
+    <app-stat-card label="Total Billed" [value]="(s.totalBilled | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" />
+    <app-stat-card label="Collected" [value]="(s.totalCollected | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" valueTone="success" testId="rent-summary-collected" />
+    <app-stat-card label="Pending Balance" [value]="(s.totalPending | currency: 'INR' : 'symbol' : '1.0-0') || '₹0'" valueTone="warning" testId="rent-summary-pending" />
+    <app-stat-card label="Paid / Open Bills" [value]="s.paidCount + ' / ' + s.pendingOrPartialCount" />
+  </section>
+}
+
+<div class="tab-bar">
+  <button type="button" class="tab-btn" [class.active]="activeTab() === 'records'" data-testid="rent-tab-records" (click)="activeTab.set('records'); page.set(1)">
+    Monthly Ledger ({{ records().length }})
+  </button>
+  <button type="button" class="tab-btn" [class.active]="activeTab() === 'payments'" data-testid="rent-tab-payments" (click)="activeTab.set('payments')">
+    Payment History ({{ payments().length }})
+  </button>
+</div>
+
+<app-search-filter-bar
+  [query]="searchQuery()"
+  placeholder="Search tenant name, room, or reference..."
+  searchTestId="rent-search-input"
+  (queryChange)="searchQuery.set($event); page.set(1)">
+  @if (activeTab() === 'records') {
+    <select class="form-select filter-chip-select" [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value); page.set(1)" data-testid="rent-status-filter">
+      <option value="">All Rent Statuses</option>
+      <option value="Paid">Paid</option>
+      <option value="Pending">Pending</option>
+      <option value="Partial">Partial</option>
+      <option value="Overdue">Overdue</option>
+    </select>
+  }
+</app-search-filter-bar>
+
+@if (loading()) {
+  <app-skeleton-loader variant="table" [count]="5" />
+} @else if (activeTab() === 'records') {
+  @if (records().length === 0) {
+    <app-empty-state
+      title="No rent bills for this month"
+      description="Generate monthly bills for active tenants or record a manual payment directly."
+      [actionLabel]="autoGenerateUnlocked() ? 'Generate Monthly Bills' : '+ Record Payment'"
+      actionTestId="rent-empty-generate"
+      (action)="autoGenerateUnlocked() ? generateBills() : openPaymentForm()" />
+  } @else if (filteredRecords().length === 0) {
+    <app-empty-state title="No matching rent records" description="Clear your search text or select All Rent Statuses." />
+  } @else {
+    <div class="card responsive-table-wrap">
+      <table class="data-table" data-testid="rent-records-table">
+        <thead>
+          <tr>
+            <th>Tenant</th>
+            <th>Room / Bed</th>
+            <th>Due</th>
+            <th>Paid</th>
+            <th>Balance</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of pagedRecords(); track r.id) {
+            <tr [attr.data-testid]="'rent-record-row-' + r.id">
+              <td><strong>{{ r.tenantName }}</strong><div class="sub">{{ r.propertyName }}</div></td>
+              <td>Room {{ r.roomNumber || '-' }} · {{ r.bedLabel || '-' }}</td>
+              <td>{{ r.dueAmount | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
+              <td>{{ r.paidAmount | currency: 'INR' : 'symbol' : '1.0-0' }}</td>
+              <td><strong>{{ r.outstandingAmount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></td>
+              <td><app-status-badge [status]="r.status" /></td>
+              <td>
+                <div class="row-actions">
+                  @if (r.outstandingAmount > 0) {
+                    <button type="button" class="btn btn-primary btn-sm" [attr.data-testid]="'rent-collect-' + r.id" (click)="openPaymentForm(r)">
+                      Collect
+                    </button>
+                    @if (remindersUnlocked()) {
+                      <button type="button" class="btn btn-secondary btn-sm" [attr.data-testid]="'rent-remind-' + r.id" (click)="openReminderPreview(r)">
+                        Remind
+                      </button>
+                    }
+                  } @else {
+                    <span class="sub">Settled</span>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <app-pagination [page]="page()" [pageSize]="pageSize" [totalItems]="filteredRecords().length" (pageChange)="page.set($event)" />
+    </div>
+
+    <div class="mobile-card-list" data-testid="rent-records-mobile">
+      @for (r of pagedRecords(); track r.id) {
+        <article class="card mobile-card" [attr.data-testid]="'rent-record-card-' + r.id">
+          <div class="card-top">
+            <div>
+              <h2>{{ r.tenantName }}</h2>
+              <p class="sub">{{ r.propertyName }} · Room {{ r.roomNumber || '-' }}</p>
+            </div>
+            <app-status-badge [status]="r.status" />
+          </div>
+          <div class="amounts-row">
+            <span>Due: {{ r.dueAmount | currency: 'INR' : 'symbol' : '1.0-0' }}</span>
+            <span>Paid: {{ r.paidAmount | currency: 'INR' : 'symbol' : '1.0-0' }}</span>
+            <strong>Bal: {{ r.outstandingAmount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+          </div>
+          @if (r.outstandingAmount > 0) {
+            <div class="row-actions">
+              <button type="button" class="btn btn-primary btn-sm" style="flex:1;" (click)="openPaymentForm(r)">Collect</button>
+              @if (remindersUnlocked()) {
+                <button type="button" class="btn btn-secondary btn-sm" (click)="openReminderPreview(r)">Remind</button>
+              }
+            </div>
+          }
+        </article>
+      }
+      <app-pagination [page]="page()" [pageSize]="pageSize" [totalItems]="filteredRecords().length" (pageChange)="page.set($event)" />
+    </div>
+  }
+} @else {
+  @if (filteredPayments().length === 0) {
+    <app-empty-state title="No payments recorded for this period" description="Recorded rent payments will appear here." />
+  } @else {
+    <div class="mobile-card-list" style="display: flex;" data-testid="rent-payments-list">
+      @for (p of filteredPayments(); track p.id) {
+        <article class="card mobile-card" [attr.data-testid]="'rent-payment-card-' + p.id">
+          <div class="card-top">
+            <div>
+              <h2>{{ p.tenantName }}</h2>
+              <p class="sub">{{ p.propertyName }} · {{ p.paymentDate }} · {{ p.paymentMethod }}</p>
+            </div>
+            <strong class="text-success">{{ p.amount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+          </div>
+          @if (p.referenceNumber || p.notes) {
+            <p class="sub">{{ p.referenceNumber ? 'Ref: ' + p.referenceNumber : '' }} {{ p.notes }}</p>
+          }
+        </article>
+      }
+    </div>
+  }
+}
+
+<app-confirm-dialog
+  [open]="pendingConfirmation()"
+  title="Confirm Rent Payment"
+  [message]="confirmationSummaryText()"
+  confirmLabel="Confirm & Record"
+  [destructive]="false"
+  (confirm)="executeRecordPayment()"
+  (cancel)="pendingConfirmation.set(false)" />

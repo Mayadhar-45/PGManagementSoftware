@@ -1,0 +1,557 @@
+<div class="page-header">
+  <div>
+    <h1>Tenants & Digital Onboarding</h1>
+    <p class="page-subtitle">Manage active tenants, allocations, documents, and shareable WhatsApp links</p>
+  </div>
+  <div class="header-actions">
+    <select
+      class="form-select filter-select"
+      aria-label="Filter by property"
+      data-testid="tenants-property-filter"
+      [ngModel]="selectedPropertyId()"
+      (ngModelChange)="onPropertyFilterChange($event)">
+      <option value="">All Properties</option>
+      @for (prop of properties(); track prop.id) {
+        <option [value]="prop.id">{{ prop.name }}</option>
+      }
+    </select>
+    @if (properties().length > 0) {
+      <button
+        type="button"
+        class="btn btn-secondary"
+        data-testid="generate-registration-link"
+        (click)="openLinkGenerator()">
+        Share Registration Link
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        data-testid="tenant-add-button"
+        (click)="openAddTenant()">
+        + Add Tenant
+      </button>
+    }
+  </div>
+</div>
+
+<app-error-alert [message]="errorMessage()" (dismiss)="errorMessage.set(null)" />
+
+<section class="stats-grid" style="margin-bottom: 1rem;" aria-label="Tenant summary">
+  <app-stat-card label="Total Tenants" [value]="stats().total" />
+  <app-stat-card label="Active Residents" [value]="stats().active" valueTone="success" />
+  <app-stat-card label="Notice / Vacated" [value]="stats().vacatedOrNotice" />
+  <app-stat-card label="Pending Reviews" [value]="stats().pendingReviews" valueTone="warning" />
+</section>
+
+<!-- Generate Registration Link Modal -->
+<app-modal-dialog
+  [open]="showLinkGenerator()"
+  title="Generate Tenant Registration Link"
+  subtitle="Tenants fill out onboarding details & upload KYC documents without creating a login."
+  maxWidth="600px"
+  testId="registration-link-panel"
+  (closed)="showLinkGenerator.set(false)">
+  <app-error-alert [message]="modalError()" (dismiss)="modalError.set(null)" />
+  <form class="form-grid form-grid-2" [formGroup]="linkForm" (ngSubmit)="generateLink()" novalidate>
+    <div class="form-field">
+      <label class="form-label" for="link-prop">PG Property</label>
+      <select id="link-prop" class="form-select" formControlName="propertyId" data-testid="link-property-select">
+        @for (prop of properties(); track prop.id) {
+          <option [value]="prop.id">{{ prop.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="link-expiry">Link Validity (Hours)</label>
+      <input id="link-expiry" type="number" class="form-input" formControlName="expiryHours" data-testid="link-expiry-input" />
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="link-room">Preferred Room (Optional)</label>
+      <select id="link-room" class="form-select" formControlName="preferredRoomId" data-testid="link-room-select">
+        <option value="">Let tenant choose / assign later</option>
+        @for (room of availableRoomsForProperty(linkForm.controls.propertyId.value); track room.id) {
+          <option [value]="room.id">Room {{ room.roomNumber }} ({{ room.availableBeds }} free)</option>
+        }
+      </select>
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="link-bed">Preferred Bed (Optional)</label>
+      <select id="link-bed" class="form-select" formControlName="preferredBedId" data-testid="link-bed-select">
+        <option value="">Any vacant bed</option>
+        @for (bed of vacantBedsForRoom(linkForm.controls.preferredRoomId.value); track bed.id) {
+          <option [value]="bed.id">{{ bed.bedLabel }}</option>
+        }
+      </select>
+    </div>
+    <div class="panel-actions form-span-2">
+      <button type="button" class="btn btn-secondary" (click)="showLinkGenerator.set(false)">Close</button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="link-generate-submit">
+        {{ saving() ? 'Generating...' : 'Create Secure Link' }}
+      </button>
+    </div>
+  </form>
+
+  @if (generatedLinkUrl(); as linkUrl) {
+    <div class="share-box" data-testid="generated-link-box">
+      <div class="share-url">{{ linkUrl }}</div>
+      <div class="share-buttons">
+        <button type="button" class="btn btn-secondary btn-sm" data-testid="registration-link-copy" (click)="copyGeneratedLink()">
+          {{ copiedLink() ? '✓ Copied!' : 'Copy Link' }}
+        </button>
+        <a
+          class="btn btn-primary btn-sm"
+          [href]="whatsappShareHref()"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="registration-link-whatsapp">
+          Share on WhatsApp
+        </a>
+      </div>
+    </div>
+  }
+</app-modal-dialog>
+
+<!-- Add / Edit Tenant Modal -->
+<app-modal-dialog
+  [open]="showAddTenant()"
+  [title]="editingTenant() ? 'Edit Tenant Profile' : 'Add Tenant Directly'"
+  subtitle="Allocate PG property, room, vacant bed, and monthly rent terms."
+  maxWidth="660px"
+  testId="tenant-form-panel"
+  (closed)="showAddTenant.set(false)">
+  <app-error-alert [message]="modalError()" (dismiss)="modalError.set(null)" />
+  <form class="form-grid form-grid-2" [formGroup]="tenantForm" (ngSubmit)="saveTenant()" novalidate>
+    @if (!editingTenant()) {
+      <div class="form-field">
+        <label class="form-label" for="t-prop">PG Property *</label>
+        <select id="t-prop" class="form-select" formControlName="propertyId" data-testid="tenant-property-select" (change)="onTenantPropertyChanged()">
+          @for (prop of properties(); track prop.id) {
+            <option [value]="prop.id">{{ prop.name }}</option>
+          }
+        </select>
+      </div>
+    }
+    <div class="form-field">
+      <label class="form-label" for="t-room">Room *</label>
+      <select
+        id="t-room"
+        class="form-select"
+        formControlName="roomId"
+        data-testid="tenant-room-select"
+        (change)="onTenantRoomChanged(tenantForm.controls.roomId.value)">
+        <option value="">Select room</option>
+        @for (room of availableRoomsForProperty(tenantForm.controls.propertyId.value, editingTenant()?.roomId); track room.id) {
+          <option [value]="room.id">Room {{ room.roomNumber }} ({{ room.availableBeds }} free)</option>
+        }
+      </select>
+      @if (tenantForm.controls.roomId.touched && tenantForm.controls.roomId.invalid) {
+        <span class="field-error">Select a room with vacant beds.</span>
+      }
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="t-bed">Bed *</label>
+      <select id="t-bed" class="form-select" formControlName="bedId" data-testid="tenant-bed-select">
+        <option value="">Select vacant bed</option>
+        @for (bed of vacantBedsForRoom(tenantForm.controls.roomId.value, editingTenant()?.bedId); track bed.id) {
+          <option [value]="bed.id">{{ bed.bedLabel }}</option>
+        }
+      </select>
+      @if (tenantForm.controls.bedId.touched && tenantForm.controls.bedId.invalid) {
+        <span class="field-error">Select a bed.</span>
+      }
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="t-name">Full Name *</label>
+      <input id="t-name" type="text" class="form-input" formControlName="fullName" data-testid="tenant-name-input" />
+      @if (tenantForm.controls.fullName.touched && tenantForm.controls.fullName.invalid) {
+        <span class="field-error">Full name is required.</span>
+      }
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="t-phone">Mobile Number (10 digits) *</label>
+      <input id="t-phone" type="tel" class="form-input" formControlName="mobileNumber" data-testid="tenant-phone-input" />
+      @if (tenantForm.controls.mobileNumber.touched && tenantForm.controls.mobileNumber.invalid) {
+        <span class="field-error">Enter a valid 10-digit Indian mobile number.</span>
+      }
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="t-email">Email (Optional)</label>
+      <input id="t-email" type="email" class="form-input" formControlName="email" data-testid="tenant-email-input" />
+    </div>
+    @if (!editingTenant()) {
+      <div class="form-field">
+        <label class="form-label" for="t-join">Joining Date</label>
+        <input id="t-join" type="date" class="form-input" formControlName="joiningDate" data-testid="tenant-joining-date" />
+      </div>
+    } @else {
+      <div class="form-field">
+        <label class="form-label" for="t-status">Tenant Status</label>
+        <select id="t-status" class="form-select" formControlName="status" data-testid="tenant-status-select">
+          <option [ngValue]="1">Active</option>
+          <option [ngValue]="2">Notice Period</option>
+        </select>
+      </div>
+    }
+    <div class="form-field">
+      <label class="form-label" for="t-rent">Monthly Rent (₹)</label>
+      <input id="t-rent" type="number" class="form-input" formControlName="monthlyRent" data-testid="tenant-rent-input" />
+    </div>
+    <div class="form-field">
+      <label class="form-label" for="t-deposit">Security Deposit (₹)</label>
+      <input id="t-deposit" type="number" class="form-input" formControlName="securityDeposit" data-testid="tenant-deposit-input" />
+    </div>
+    <div class="panel-actions form-span-2">
+      <button type="button" class="btn btn-secondary" (click)="showAddTenant.set(false)">Cancel</button>
+      <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="tenant-save-button">
+        {{ saving() ? 'Saving...' : 'Save Tenant' }}
+      </button>
+    </div>
+  </form>
+</app-modal-dialog>
+
+<!-- Tabs & Search Bar -->
+<div class="tab-bar">
+  <button
+    type="button"
+    class="tab-btn"
+    [class.active]="activeTab() === 'tenants'"
+    data-testid="tenants-tab-list"
+    (click)="activeTab.set('tenants'); page.set(1)">
+    Tenants ({{ tenants().length }})
+  </button>
+  <button
+    type="button"
+    class="tab-btn"
+    [class.active]="activeTab() === 'registrations'"
+    data-testid="tenants-tab-registrations"
+    (click)="activeTab.set('registrations')">
+    Registration Links & Applications ({{ registrations().length }})
+    @if (pendingReviewCount() > 0) {
+      <span class="badge badge-warning">{{ pendingReviewCount() }} pending</span>
+    }
+  </button>
+</div>
+
+<app-search-filter-bar
+  [query]="searchQuery()"
+  [placeholder]="activeTab() === 'tenants' ? 'Search tenant name, mobile, room...' : 'Search applicant or property...'"
+  searchTestId="tenants-search-input"
+  (queryChange)="searchQuery.set($event); page.set(1)">
+  @if (activeTab() === 'tenants') {
+    <select class="form-select filter-chip-select" [value]="statusFilter()" (change)="statusFilter.set($any($event.target).value); page.set(1)">
+      <option value="">All Tenant Statuses</option>
+      <option value="Active">Active</option>
+      <option value="NoticePeriod">Notice Period</option>
+      <option value="Vacated">Vacated</option>
+    </select>
+  } @else {
+    <select class="form-select filter-chip-select" [value]="regStatusFilter()" (change)="regStatusFilter.set($any($event.target).value)">
+      <option value="">All Applications</option>
+      <option value="FormSubmitted">Pending Review</option>
+      <option value="LinkGenerated">Awaiting Submission</option>
+      <option value="Approved">Approved</option>
+      <option value="Rejected">Rejected</option>
+      <option value="Revoked">Revoked</option>
+    </select>
+  }
+</app-search-filter-bar>
+
+@if (loading()) {
+  <app-skeleton-loader variant="table" [count]="5" />
+} @else if (activeTab() === 'tenants') {
+  <!-- Tenant Profile Drawer / Detail Panel -->
+  @if (selectedTenant(); as detail) {
+    <section class="card panel-space" data-testid="tenant-detail-panel">
+      <div class="detail-header">
+        <div>
+          <div style="display:flex;align-items:center;gap:0.5rem;">
+            <h2>{{ detail.fullName }}</h2>
+            <app-status-badge [status]="detail.status" />
+          </div>
+          <p class="card-sub">{{ detail.propertyName }} · Room {{ detail.roomNumber || '-' }} · {{ detail.bedLabel || '-' }}</p>
+        </div>
+        <div class="row-actions">
+          @if (detail.status !== 'Vacated') {
+            <button type="button" class="btn btn-secondary btn-sm" (click)="openEditTenant(detail)" data-testid="tenant-edit-btn">
+              Edit Profile
+            </button>
+          }
+          <button type="button" class="btn btn-secondary btn-sm" (click)="selectedTenant.set(null)">Close</button>
+        </div>
+      </div>
+
+      <div class="detail-grid">
+        <div><span>Mobile</span><strong>{{ detail.mobileNumber }}</strong></div>
+        <div><span>Email</span><strong>{{ detail.email || '—' }}</strong></div>
+        <div><span>Monthly Rent</span><strong>{{ detail.monthlyRent | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></div>
+        <div><span>Security Deposit</span><strong>{{ detail.securityDeposit | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></div>
+        <div><span>Joined</span><strong>{{ detail.joiningDate }}</strong></div>
+        <div><span>Address</span><strong>{{ detail.currentAddress || '—' }}</strong></div>
+        <div><span>Emergency Contact</span><strong>{{ detail.emergencyContactName || '—' }} ({{ detail.emergencyContactNumber || '—' }})</strong></div>
+      </div>
+
+      @if (detail.documents.length > 0) {
+        <div class="docs-section">
+          <h3>Documents ({{ detail.documents.length }})</h3>
+          <div class="doc-list">
+            @for (doc of detail.documents; track doc.id) {
+              <div class="doc-chip">
+                <span>{{ doc.documentType }}: {{ doc.originalFileName }}</span>
+                <button type="button" class="btn btn-ghost btn-sm" (click)="previewDocument(doc)">Preview</button>
+                <button type="button" class="btn btn-secondary btn-sm" [attr.data-testid]="'tenant-doc-download-' + doc.id" (click)="downloadDocument(doc)">Download</button>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="docs-section">
+        <h3>Payment History</h3>
+        @if (!historyUnlocked()) {
+          <app-feature-lock-banner
+            requiredPlan="Standard"
+            title="Detailed Tenant Payment History"
+            description="Upgrade to Standard or Premium to inspect complete tenant-wise payment ledgers right inside tenant profiles." />
+        } @else if (tenantPayments().length === 0) {
+          <p class="card-sub">No rent payments recorded for this tenant yet.</p>
+        } @else {
+          <div class="doc-list">
+            @for (p of tenantPayments(); track p.id) {
+              <div class="doc-chip">
+                <strong>{{ p.amount | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
+                <span>{{ p.paymentDate }} · {{ p.paymentMethod }}</span>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  @if (tenants().length === 0) {
+    <app-empty-state
+      title="No tenants yet"
+      description="Add a tenant directly or share a digital registration link on WhatsApp."
+      actionLabel="Share Registration Link"
+      actionTestId="tenants-empty-link-btn"
+      (action)="openLinkGenerator()" />
+  } @else if (filteredTenants().length === 0) {
+    <app-empty-state
+      title="No tenants match your search"
+      description="Clear your search text or change the status filter." />
+  } @else {
+    <div class="card responsive-table-wrap">
+      <table class="data-table" data-testid="tenants-table">
+        <thead>
+          <tr>
+            <th>Tenant</th>
+            <th>Property & Bed</th>
+            <th>Monthly Rent</th>
+            <th>Joined</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of pagedTenants(); track t.id) {
+            <tr [attr.data-testid]="'tenant-row-' + t.id">
+              <td><strong>{{ t.fullName }}</strong><div class="card-sub">{{ t.mobileNumber }}</div></td>
+              <td>{{ t.propertyName }}<div class="card-sub">Room {{ t.roomNumber || '-' }} · {{ t.bedLabel || '-' }}</div></td>
+              <td><strong>{{ t.monthlyRent | currency: 'INR' : 'symbol' : '1.0-0' }}</strong></td>
+              <td>{{ t.joiningDate }}</td>
+              <td><app-status-badge [status]="t.status" /></td>
+              <td>
+                <div class="row-actions">
+                  <button type="button" class="btn btn-secondary btn-sm" [attr.data-testid]="'tenant-view-' + t.id" (click)="viewTenant(t.id)">Profile</button>
+                  @if (t.status !== 'Vacated') {
+                    <button type="button" class="btn btn-danger btn-sm" [attr.data-testid]="'tenant-vacate-' + t.id" (click)="vacatingTenant.set(t)">Vacate</button>
+                  }
+                </div>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <app-pagination [page]="page()" [pageSize]="pageSize" [totalItems]="filteredTenants().length" (pageChange)="page.set($event)" />
+    </div>
+
+    <div class="mobile-card-list" data-testid="tenants-mobile-list">
+      @for (t of pagedTenants(); track t.id) {
+        <article class="card mobile-item-card" [attr.data-testid]="'tenant-card-' + t.id">
+          <div class="card-top">
+            <div>
+              <h2>{{ t.fullName }}</h2>
+              <p class="card-sub">{{ t.mobileNumber }} · {{ t.propertyName }}</p>
+            </div>
+            <app-status-badge [status]="t.status" />
+          </div>
+          <div class="card-sub">Room {{ t.roomNumber || '-' }} · {{ t.bedLabel || '-' }} · {{ t.monthlyRent | currency: 'INR' : 'symbol' : '1.0-0' }}/mo</div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-secondary btn-sm" (click)="viewTenant(t.id)">Profile</button>
+            @if (t.status !== 'Vacated') {
+              <button type="button" class="btn btn-danger btn-sm" (click)="vacatingTenant.set(t)">Vacate</button>
+            }
+          </div>
+        </article>
+      }
+      <app-pagination [page]="page()" [pageSize]="pageSize" [totalItems]="filteredTenants().length" (pageChange)="page.set($event)" />
+    </div>
+  }
+} @else {
+  <!-- Application Review Panel -->
+  @if (reviewingReg(); as reg) {
+    <section class="card panel-space" data-testid="registration-review-panel">
+      <div class="detail-header">
+        <div>
+          <div style="display:flex;align-items:center;gap:0.5rem;">
+            <h2>Review Application: {{ reg.fullName || 'Applicant' }}</h2>
+            <app-status-badge [status]="reg.status" />
+          </div>
+          <p class="card-sub">{{ reg.propertyName }}</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="reviewingReg.set(null)">Close</button>
+      </div>
+
+      <div class="detail-grid">
+        <div><span>Mobile</span><strong>{{ reg.mobileNumber }}</strong></div>
+        <div><span>Email</span><strong>{{ reg.email || '—' }}</strong></div>
+        <div><span>Current Address</span><strong>{{ reg.currentAddress }}</strong></div>
+        <div><span>Permanent Address</span><strong>{{ reg.permanentAddress }}, {{ reg.city }}, {{ reg.state }} - {{ reg.pinCode }}</strong></div>
+        <div><span>Emergency Contact</span><strong>{{ reg.emergencyContactName }} ({{ reg.emergencyContactRelationship }}) · {{ reg.emergencyContactNumber }}</strong></div>
+        <div><span>Expected Joining</span><strong>{{ reg.expectedJoiningDate }}</strong></div>
+      </div>
+
+      @if (reg.documents.length > 0) {
+        <div class="docs-section">
+          <h3>Applicant Documents ({{ reg.documents.length }})</h3>
+          <div class="doc-list">
+            @for (doc of reg.documents; track doc.id) {
+              <div class="doc-chip">
+                <span>{{ doc.documentType }}: {{ doc.originalFileName }}</span>
+                <button type="button" class="btn btn-ghost btn-sm" (click)="previewDocument(doc)">Preview</button>
+                <button type="button" class="btn btn-secondary btn-sm" [attr.data-testid]="'review-doc-download-' + doc.id" (click)="downloadDocument(doc)">Download</button>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      @if (reg.status === 'FormSubmitted' || reg.status === 'PendingVerification') {
+        <div class="review-split">
+          <form class="form-grid" [formGroup]="approveForm" (ngSubmit)="approveApplication()">
+            <h3>Approve & Allocate Bed</h3>
+            <div class="form-field">
+              <label class="form-label">Room</label>
+              <select class="form-select" formControlName="roomId" data-testid="approve-room-select" (change)="onApproveRoomChanged(approveForm.controls.roomId.value)">
+                @for (room of availableRoomsForProperty(reg.propertyId); track room.id) {
+                  <option [value]="room.id">Room {{ room.roomNumber }} ({{ room.availableBeds }} free)</option>
+                }
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="form-label">Bed</label>
+              <select class="form-select" formControlName="bedId" data-testid="approve-bed-select">
+                @for (bed of vacantBedsForRoom(approveForm.controls.roomId.value); track bed.id) {
+                  <option [value]="bed.id">{{ bed.bedLabel }}</option>
+                }
+              </select>
+            </div>
+            <div class="form-field">
+              <label class="form-label">Joining Date</label>
+              <input type="date" class="form-input" formControlName="joiningDate" data-testid="approve-joining-date" />
+            </div>
+            <div class="form-field">
+              <label class="form-label">Monthly Rent (₹)</label>
+              <input type="number" class="form-input" formControlName="monthlyRent" data-testid="approve-rent-input" />
+            </div>
+            <div class="form-field">
+              <label class="form-label">Security Deposit (₹)</label>
+              <input type="number" class="form-input" formControlName="securityDeposit" data-testid="approve-deposit-input" />
+            </div>
+            <button type="submit" class="btn btn-primary" [disabled]="saving()" data-testid="tenant-application-approve">
+              Approve & Create Tenant
+            </button>
+          </form>
+
+          <div class="reject-box">
+            <h3>Reject Application</h3>
+            <div class="form-field">
+              <label class="form-label" for="reject-reason">Reason</label>
+              <textarea id="reject-reason" class="form-textarea" [ngModel]="rejectReason()" (ngModelChange)="rejectReason.set($event)" placeholder="Reason for rejection..." data-testid="reject-reason-input"></textarea>
+            </div>
+            <button type="button" class="btn btn-danger" [disabled]="saving()" data-testid="tenant-application-reject" (click)="rejectApplication()">
+              Reject Application
+            </button>
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+  @if (registrations().length === 0) {
+    <app-empty-state
+      title="No registration links generated yet"
+      description="Create a secure link and share it with prospective tenants on WhatsApp."
+      actionLabel="Generate Link"
+      actionTestId="registrations-empty-generate"
+      (action)="openLinkGenerator()" />
+  } @else {
+    <div class="mobile-card-list" style="display: flex;" data-testid="registrations-list">
+      @for (reg of filteredRegistrations(); track reg.id) {
+        <article class="card mobile-item-card" [attr.data-testid]="'registration-card-' + reg.id">
+          <div class="card-top">
+            <div>
+              <h2>{{ reg.fullName || 'Awaiting Tenant Submission' }}</h2>
+              <p class="card-sub">{{ reg.propertyName }} · {{ reg.mobileNumber || 'Link created' }} · {{ reg.documentCount }} docs</p>
+            </div>
+            <app-status-badge [status]="reg.status" />
+          </div>
+          <div class="card-sub">Expires: {{ reg.expiresAtUtc | date: 'medium' }}</div>
+          <div class="row-actions">
+            @if (reg.submittedAtUtc) {
+              <button type="button" class="btn btn-primary btn-sm" [attr.data-testid]="'registration-review-button-' + reg.id" (click)="openReview(reg.id)">
+                Review Application
+              </button>
+            }
+            @if (reg.status === 'LinkGenerated' || reg.status === 'FormSubmitted' || reg.status === 'PendingVerification') {
+              <button type="button" class="btn btn-secondary btn-sm" [attr.data-testid]="'registration-revoke-button-' + reg.id" (click)="revokingReg.set(reg)">
+                Revoke Link
+              </button>
+            }
+          </div>
+        </article>
+      }
+    </div>
+  }
+}
+
+<app-modal-dialog
+  [open]="docPreview() !== null"
+  [title]="docPreview()?.fileName || 'Document Preview'"
+  maxWidth="720px"
+  testId="document-preview-modal"
+  (closed)="closeDocPreview()">
+  @if (docPreview(); as preview) {
+    @if (preview.contentType.startsWith('image/')) {
+      <img [src]="preview.safeUrl" [alt]="preview.fileName" style="max-width:100%;max-height:70vh;border-radius:var(--radius-sm);display:block;margin:0 auto;" />
+    } @else {
+      <iframe [src]="preview.safeUrl" title="Document preview" style="width:100%;height:70vh;border:1px solid var(--border-color);border-radius:var(--radius-sm);"></iframe>
+    }
+  }
+</app-modal-dialog>
+
+<app-confirm-dialog
+  [open]="vacatingTenant() !== null"
+  title="Vacate Tenant"
+  [message]="'Mark ' + (vacatingTenant()?.fullName ?? '') + ' as Vacated and release their bed?'"
+  confirmLabel="Confirm Vacate"
+  (confirm)="executeVacate()"
+  (cancel)="vacatingTenant.set(null)" />
+
+<app-confirm-dialog
+  [open]="revokingReg() !== null"
+  title="Revoke Registration Link"
+  message="Revoking this link will immediately block the tenant from using it."
+  confirmLabel="Revoke Link"
+  (confirm)="executeRevoke()"
+  (cancel)="revokingReg.set(null)" />

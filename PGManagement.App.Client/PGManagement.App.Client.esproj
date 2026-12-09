@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.VisualStudio.JavaScript.Sdk/1.0.7204101">
+  <PropertyGroup>
+    <StartupCommand>pnpm.cmd start</StartupCommand>
+    <BuildCommand>pnpm.cmd run build:prod</BuildCommand>
+    <PublishCommand>pnpm.cmd run build:prod</PublishCommand>
+    <JavaScriptTestFramework>Vitest</JavaScriptTestFramework>
+    <ShouldRunNpmInstall>false</ShouldRunNpmInstall>
+    <ShouldRunBuildScript>false</ShouldRunBuildScript>
+    <BuildOutputFolder>$(MSBuildProjectDirectory)\dist\pg-manager-ui\browser</BuildOutputFolder>
+    <PublishAssetsDirectory>$(MSBuildProjectDirectory)\dist\pg-manager-ui\browser</PublishAssetsDirectory>
+  </PropertyGroup>
+</Project>
